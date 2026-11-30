@@ -70,6 +70,8 @@ COPY patched_langflow_schemas.py /app/.venv/lib/python3.13/site-packages/langflo
 COPY patched_main.py /app/.venv/lib/python3.13/site-packages/langflow/main.py
 # Патч: authorized_legacy_flow_ids для attach-файлов в playground (см. patched_build.py)
 COPY patched_build.py /app/.venv/lib/python3.13/site-packages/langflow/api/build.py
+# Патч: Agent.model = HandleInput(LanguageModel) вместо ModelInput-пикера (см. patched_agent.py)
+COPY patched_agent.py /app/.venv/lib/python3.13/site-packages/lfx/components/models_and_agents/agent.py
 COPY simpleui/ /app/simpleui/
 
 # LFX-тулкит: remote достаёт его отсюда (docker cp) — git remote недоступен
