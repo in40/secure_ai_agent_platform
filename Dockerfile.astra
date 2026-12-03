@@ -72,6 +72,12 @@ COPY patched_main.py /app/.venv/lib/python3.13/site-packages/langflow/main.py
 COPY patched_build.py /app/.venv/lib/python3.13/site-packages/langflow/api/build.py
 # Патч: Agent.model = HandleInput(LanguageModel) вместо ModelInput-пикера (см. patched_agent.py)
 COPY patched_agent.py /app/.venv/lib/python3.13/site-packages/lfx/components/models_and_agents/agent.py
+# Компоненты CIB (vLLM через Tyk/EPA) — категория «CIB» в палитре (категория = имя каталога)
+COPY components/CIB/ /app/custom_components/CIB/
+# SS observability (TSAM/TSLG/TSTR/TSAU): wheel + модуль + патч main.py (после patched_main.py!).
+# По умолчанию выключена (SKIP_*=True), включается env-ключами заказчика.
+COPY components/observability/ /tmp/observability/
+RUN VIRTUAL_ENV=/app/.venv /app/.venv/bin/python /tmp/observability/install_in_image.py && rm -rf /tmp/observability
 COPY simpleui/ /app/simpleui/
 
 # LFX-тулкит: remote достаёт его отсюда (docker cp) — git remote недоступен
