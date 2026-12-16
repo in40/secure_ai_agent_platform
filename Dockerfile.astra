@@ -68,6 +68,11 @@ COPY patched_chat.py /app/.venv/lib/python3.13/site-packages/lfx/components/inpu
 COPY patched_lfx_schemas.py /app/.venv/lib/python3.13/site-packages/lfx/utils/schemas.py
 COPY patched_langflow_schemas.py /app/.venv/lib/python3.13/site-packages/langflow/utils/schemas.py
 COPY patched_main.py /app/.venv/lib/python3.13/site-packages/langflow/main.py
+# STT в этом же образе/процессе: faster-whisper (несёт PyAV — ffmpeg не нужен),
+# модель small int8 запечена (рантайм без интернета), роутер монтируется в main.py
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python faster-whisper \
+    && /app/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='/app/stt-model'); print('stt model baked')"
+COPY stt_router.py /app/.venv/lib/python3.13/site-packages/stt_router.py
 # Патч: authorized_legacy_flow_ids для attach-файлов в playground (см. patched_build.py)
 COPY patched_build.py /app/.venv/lib/python3.13/site-packages/langflow/api/build.py
 # Патч: Agent.model = HandleInput(LanguageModel) вместо ModelInput-пикера (см. patched_agent.py)

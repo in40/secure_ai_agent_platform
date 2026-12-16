@@ -1475,6 +1475,15 @@ def setup_app(static_files_dir: Path | None = None, *, backend_only: bool = Fals
 
     if not backend_only and static_files_dir is not None:
         setup_static_files(app, static_files_dir)
+    # STT (faster-whisper small int8) — /stt/* в этом же процессе (stt_router.py)
+    try:
+        import stt_router
+
+        stt_router.register(app)
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).exception("STT router mount failed")
     return app
 
 
