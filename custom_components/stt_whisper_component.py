@@ -6,7 +6,7 @@
 import os
 
 from lfx.custom.custom_component.component import Component
-from lfx.inputs.inputs import BoolInput, DropdownInput, FileInput, IntInput
+from lfx.inputs.inputs import BoolInput, DropdownInput, FileInput, HandleInput, IntInput
 from lfx.schema.message import Message
 from lfx.template.field.base import Output
 
@@ -18,6 +18,16 @@ class STTWhisperComponent(Component):
     name = "STTWhisper"
 
     inputs = [
+        HandleInput(
+            name="audio_input",
+            display_name="Audio Path (from flow/API)",
+            input_types=["Message", "Data", "Text", "File"],
+            info="Путь к аудио из storage (например, '<uuid>/file.wav' из Files) — "
+                 "задаётся связкой от ноды или переопределением inputs[] в POST /api/v1/run/{flow_id}. "
+                 "Если задан — имеет приоритет над Audio File.",
+            required=False,
+            api_editable=True,
+        ),
         FileInput(
             name="audio_path",
             display_name="Audio File",
@@ -33,8 +43,25 @@ class STTWhisperComponent(Component):
 
     outputs = [Output(display_name="Text", name="text", method="transcribe")]
 
+    def _raw_value(self) -> str:
+        src = getattr(self, "audio_input", None)
+        if src is None or (isinstance(src, str) and not src.strip()):
+            return str(self.audio_path or "").strip()
+        # Message/Data/File/str -> строковый путь
+        for attr in ("text", "path"):
+            v = getattr(src, attr, None)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        data = getattr(src, "data", None)
+        if isinstance(data, dict):
+            for key in ("path", "file_path", "text"):
+                v = data.get(key)
+                if isinstance(v, str) and v.strip():
+                    return v.strip()
+        return str(src).strip()
+
     def _resolve(self) -> str:
-        raw = str(self.audio_path or "").strip()
+        raw = self._raw_value()
         if not raw:
             msg = "Audio File не задан"
             raise ValueError(msg)
