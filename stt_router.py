@@ -4,12 +4,14 @@ faster-whisper small int8, модель запечена в образ (STT_MODE
 (decode идёт PyAV из зависимостей faster-whisper). Auth: STT_API_KEY через
 Authorization: Bearer или x-api-key. Занято STT_CONCURRENCY транскрипций -> 503.
 """
-from __future__ import annotations
+from __future__ import annotations  # noqa: E402 — ниже аннотации маршрутов не используют локальные импорты
 
 import asyncio
 import logging
 import os
 import threading
+
+from fastapi import Request
 
 logger = logging.getLogger("stt_router")
 
