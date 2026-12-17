@@ -225,9 +225,14 @@ class TykVLLMModelComponent(LCModelComponent):
         model_name = str(self.model_name or MODEL_CHOICES[0]).strip()
         reasoning_on = str(getattr(self, "reasoning_mode", "off") or "off") == "on"
         input_text = _extract_text(self.input_value).strip()
+        # API-контракт: "SYS:<системный промпт>\n<вопрос>" — маркер переопределяет поле System Message
+        system_text = _extract_text(self.system_message).strip()
+        if input_text.startswith("SYS:"):
+            head, sep, tail = input_text[4:].partition("\n")
+            system_text = head.strip() or system_text
+            input_text = (tail if sep else "").strip()
         if not reasoning_on:
             input_text = vllm_call.apply_no_think_prompt(input_text)
-        system_text = _extract_text(self.system_message).strip()
         # картинки: из явного сокета image_input и (авто) из files у input_value
         image_urls = _image_data_urls(self.image_input, self.input_value)
         # API-контракт: маркер "IMG:<путь>" в тексте (run-API не инжектит files[] в ChatInput)
