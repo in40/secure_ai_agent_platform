@@ -9,7 +9,7 @@ from typing import TypeVar
 
 import httpx
 from loguru import logger
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from _vllm_tyk_lib import rate_limit
 from _vllm_tyk_lib.epa import (
@@ -42,12 +42,20 @@ class VllmTykChatRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    user_message: str = Field(min_length=1)
+    user_message: str = ""
     system_message: str = ""
     max_tokens: int = Field(default=4000, ge=1)
     temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     enable_thinking: bool = False
     model_name: str = ""
+    # data-URL'ы картинок (vision): [{"type":"image_url",...}] в content user-сообщения
+    image_urls: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _require_text_or_image(self) -> "VllmTykChatRequest":
+        if not self.user_message.strip() and not self.image_urls:
+            raise ValueError("нужен хотя бы текст или картинка")
+        return self
 
 
 def apply_no_think_prompt(text: str) -> str:
@@ -119,10 +127,16 @@ async def _build_headers_async(settings: VllmTykSettings, epa_token: str | None)
 
 def _build_payload(settings: VllmTykSettings, request: VllmTykChatRequest) -> dict[str, object]:
     """Payload /chat/completions; enable_thinking=False по умолчанию (Qwen3)."""
-    messages: list[dict[str, str]] = []
+    messages: list[dict[str, object]] = []
     if request.system_message.strip():
         messages.append({"role": "system", "content": request.system_message})
-    user_content = apply_no_think_prompt(request.user_message)
+    if request.image_urls:
+        user_content: object = [
+            {"type": "text", "text": apply_no_think_prompt(request.user_message) if request.user_message.strip() else "Опиши изображение."},
+            *[{"type": "image_url", "image_url": {"url": u}} for u in request.image_urls],
+        ]
+    else:
+        user_content = apply_no_think_prompt(request.user_message)
     messages.append({"role": "user", "content": user_content})
     payload: dict[str, object] = {
         "model": _resolve_model_name(settings, request.model_name),

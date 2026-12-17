@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import base64
+
 from _vllm_tyk_lib import vllm_call
 from _vllm_tyk_lib.epa import (
     chat_openai_epa_kwargs,
@@ -18,7 +20,7 @@ from langchain_openai import ChatOpenAI
 from langflow.base.models import LCModelComponent
 from langflow.field_typing import LanguageModel
 from langflow.field_typing.range_spec import RangeSpec
-from langflow.io import DropdownInput, IntInput, MessageInput, MultilineInput, SliderInput
+from langflow.io import DropdownInput, HandleInput, IntInput, MessageInput, MultilineInput, SliderInput
 from langflow.logging.logger import logger
 from langflow.schema.message import Message
 
@@ -87,6 +89,66 @@ def _extract_text(value) -> str:
     return t if isinstance(t, str) else str(value)
 
 
+# ==== vision: извлечение картинок из Message/File/path -> base64 data-URL ====
+_IMG_EXT_MIME = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp",
+}
+_MAX_IMAGE_BYTES = 15 * 1024 * 1024
+
+
+def _file_path_of(item) -> str:
+    """Путь к файлу из str / dict / File-объекта (Image, Data)."""
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        for k in ("path", "file_path", "full_path"):
+            if item.get(k):
+                return str(item[k])
+        return ""
+    for attr in ("path", "file_path", "full_path"):
+        v = getattr(item, attr, None)
+        if v:
+            return str(v)
+    return ""
+
+
+def _image_data_urls(*values) -> tuple[str, ...]:
+    """Собирает data-URL'ы картинок из Message (files), File, str-пути или списков."""
+    out: list[str] = []
+    queue: list[object] = list(values)
+    while queue:
+        v = queue.pop(0)
+        if v is None or v == "":
+            continue
+        if isinstance(v, (list, tuple)):
+            queue.extend(v)
+            continue
+        files = getattr(v, "files", None)
+        if files:
+            queue.extend(files if isinstance(files, (list, tuple)) else [files])
+            continue
+        path = _file_path_of(v)
+        if not path:
+            continue
+        try:
+            import os as _o
+            if not _o.path.isfile(path):
+                continue
+            size = _o.path.getsize(path)
+            if size <= 0 or size > _MAX_IMAGE_BYTES:
+                continue
+            mime = _IMG_EXT_MIME.get(_o.path.splitext(path)[1].lower())
+            if mime is None:
+                continue
+            with open(path, "rb") as fh:
+                b64 = base64.b64encode(fh.read()).decode()
+            out.append(f"data:{mime};base64,{b64}")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("TykVLLMModel: картинка пропущена", path=path[:200], error=str(exc)[:200])
+    return tuple(out)
+
+
 class TykVLLMModelComponent(LCModelComponent):
     display_name = "TYK vLLM Model"
     description = "vLLM через Tyk/EPA; модель выбирается из двух захардкоженных."
@@ -103,6 +165,12 @@ class TykVLLMModelComponent(LCModelComponent):
             info="Одна из двух моделей шлюза.",
         ),
         MessageInput(name="input_value", display_name="Input", info="Текст, передаваемый модели."),
+        HandleInput(
+            name="image_input",
+            display_name="Image (vision)",
+            input_types=["Message", "File", "Data"],
+            info="Картинка: Message с files (ChatInput + вложение) или путь к файлу. Отправляется vision-модели.",
+        ),
         MultilineInput(
             name="system_message",
             display_name="System Message",
@@ -139,6 +207,8 @@ class TykVLLMModelComponent(LCModelComponent):
         if not reasoning_on:
             input_text = vllm_call.apply_no_think_prompt(input_text)
         system_text = _extract_text(self.system_message).strip()
+        # картинки: из явного сокета image_input и (авто) из files у input_value
+        image_urls = _image_data_urls(self.image_input, self.input_value)
         logger.info(
             "TykVLLMModel: запрос",
             model=model_name,
@@ -146,6 +216,7 @@ class TykVLLMModelComponent(LCModelComponent):
             auth_mode="epa" if vllm_uses_epa_auth(settings) else "api_key",
             input_chars=len(input_text),
             system_chars=len(system_text),
+            images=len(image_urls),
             max_tokens=int(self.max_tokens or 4000),
         )
         import time as _time
@@ -161,6 +232,7 @@ class TykVLLMModelComponent(LCModelComponent):
                     max_tokens=int(self.max_tokens or 4000),
                     temperature=self.temperature if self.temperature is not None else 0.1,
                     enable_thinking=reasoning_on,
+                    image_urls=image_urls,
                 ),
             )
         except Exception as exc:
