@@ -113,6 +113,25 @@ def _file_path_of(item) -> str:
     return ""
 
 
+def _resolve_storage_path(path: str) -> str:
+    """Относительный путь из v2 Files -> реальный путь в storage."""
+    import os as _o
+    if _o.path.isabs(path) and _o.path.exists(path):
+        return path
+    try:
+        from lfx.services.deps import get_storage_service
+        full = get_storage_service().get_full_path(path.lstrip("/"))
+        if full and _o.path.exists(full):
+            return str(full)
+    except Exception:  # noqa: BLE001
+        pass
+    for base in ("/app/langflow", "/app/data/.langflow/storage", "/app/data/storage"):
+        p = _o.path.join(base, path.lstrip("/"))
+        if _o.path.exists(p):
+            return p
+    return path
+
+
 def _image_data_urls(*values) -> tuple[str, ...]:
     """Собирает data-URL'ы картинок из Message (files), File, str-пути или списков."""
     out: list[str] = []
@@ -133,7 +152,9 @@ def _image_data_urls(*values) -> tuple[str, ...]:
             continue
         try:
             import os as _o
+            path = _resolve_storage_path(path)
             if not _o.path.isfile(path):
+                logger.warning("TykVLLMModel: картинка не найдена", path=path[:200])
                 continue
             size = _o.path.getsize(path)
             if size <= 0 or size > _MAX_IMAGE_BYTES:
@@ -209,6 +230,12 @@ class TykVLLMModelComponent(LCModelComponent):
         system_text = _extract_text(self.system_message).strip()
         # картинки: из явного сокета image_input и (авто) из files у input_value
         image_urls = _image_data_urls(self.image_input, self.input_value)
+        # API-контракт: маркер "IMG:<путь>" в тексте (run-API не инжектит files[] в ChatInput)
+        import re as _re
+        _tokens = _re.findall(r"IMG:(\S+)", input_text)
+        if _tokens:
+            input_text = _re.sub(r"IMG:\S+", "", input_text).strip()
+            image_urls = image_urls + _image_data_urls(*_tokens)
         logger.info(
             "TykVLLMModel: запрос",
             model=model_name,
