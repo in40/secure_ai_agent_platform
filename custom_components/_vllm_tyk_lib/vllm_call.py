@@ -50,9 +50,15 @@ class VllmTykChatRequest(BaseModel):
     model_name: str = ""
     # data-URL'ы картинок (vision): [{"type":"image_url",...}] в content user-сообщения
     image_urls: tuple[str, ...] = ()
+    # готовый массив сообщений OpenAI (клиентская история) — вместо user_message/system_message
+    messages: tuple[dict, ...] = ()
+    # схемы инструментов для tool-calling (OpenAI format); вызовы возвращаются наружу
+    tools: tuple[dict, ...] = ()
 
     @model_validator(mode="after")
     def _require_text_or_image(self) -> "VllmTykChatRequest":
+        if self.messages:
+            return self
         if not self.user_message.strip() and not self.image_urls:
             raise ValueError("нужен хотя бы текст или картинка")
         return self
@@ -130,20 +136,26 @@ def _build_payload(settings: VllmTykSettings, request: VllmTykChatRequest) -> di
     messages: list[dict[str, object]] = []
     if request.system_message.strip():
         messages.append({"role": "system", "content": request.system_message})
-    if request.image_urls:
+    if request.messages:
+        messages.extend(request.messages)
+    elif request.image_urls:
         user_content: object = [
             {"type": "text", "text": apply_no_think_prompt(request.user_message) if request.user_message.strip() else "Опиши изображение."},
             *[{"type": "image_url", "image_url": {"url": u}} for u in request.image_urls],
         ]
+        messages.append({"role": "user", "content": user_content})
     else:
         user_content = apply_no_think_prompt(request.user_message)
-    messages.append({"role": "user", "content": user_content})
+        messages.append({"role": "user", "content": user_content})
     payload: dict[str, object] = {
         "model": _resolve_model_name(settings, request.model_name),
         "messages": messages,
         "temperature": request.temperature,
         "max_tokens": request.max_tokens,
     }
+    if request.tools:
+        payload["tools"] = [dict(t) for t in request.tools]
+        payload["tool_choice"] = "auto"
     chat_template_kwargs: dict[str, bool] = {"enable_thinking": request.enable_thinking}
     payload["chat_template_kwargs"] = chat_template_kwargs
     return payload
@@ -322,6 +334,54 @@ async def ainvoke_vllm_chat_http(
         return await _once_async(settings, url, headers, payload, timeout, model_name, allow_empty)
 
     return await _with_retries_async(settings, _call)
+
+
+def _parse_chat_message(data: object, *, model_name: str) -> dict:
+    """Возвращает message целиком (content + tool_calls + reasoning) из ответа vLLM."""
+    if not isinstance(data, dict):
+        msg = "vLLM: некорректный JSON ответа"
+        raise ValueError(msg)
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        msg = f"vLLM ({model_name}): пустой или некорректный choices"
+        raise ValueError(msg)
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        msg = f"vLLM ({model_name}): нет message в ответе"
+        raise ValueError(msg)
+    return message
+
+
+async def ainvoke_vllm_chat_message(
+    settings: VllmTykSettings,
+    request: VllmTykChatRequest,
+    *,
+    timeout_seconds: float | None = None,
+) -> dict:
+    """Как ainvoke_vllm_chat_http, но возвращает message целиком (для tool-calling)."""
+    model_name = _resolve_model_name(settings, request.model_name)
+    url = f"{_resolve_api_base(settings)}/chat/completions"
+    headers = await _build_headers_async(settings, None)
+    payload = _build_payload(settings, request)
+    if settings.vllm_async_enabled:
+        body = await ainvoke_vllm_chat_http_async_api(
+            settings, chat_url=url, headers=headers, payload=payload
+        )
+        return _parse_chat_message(body, model_name=model_name)
+
+    timeout = timeout_seconds if timeout_seconds is not None else settings.vllm_tyk_timeout_seconds
+    max_attempts = settings.vllm_llm_retry_attempts + 1
+    for attempt in range(1, max_attempts + 1):
+        client = rate_limit.create_rate_limit_http_async_client(settings, settings.vllm_ssl_verify)
+        try:
+            async with client:
+                response = await client.post(url, headers=headers, json=payload, timeout=timeout)
+                response.raise_for_status()
+                return _parse_chat_message(response.json(), model_name=model_name)
+        except Exception as exc:  # noqa: BLE001
+            if not (attempt < max_attempts and is_retryable_vllm_error(exc)):
+                raise
+            _log_vllm_retry(exc, attempt=attempt, max_attempts=max_attempts)
 
 
 def _with_retries_sync(settings: VllmTykSettings, call: Callable[[], str]) -> str:
