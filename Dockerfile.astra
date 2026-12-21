@@ -22,7 +22,7 @@ ENV HOME=/app/data \
     PATH=/app/.venv/bin:/usr/local/bin:/usr/bin:/bin
 RUN python3 -m venv /app/.venv && /app/.venv/bin/pip install -U pip uv
 
-RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "langflow==1.13.0" "psycopg[binary]" psycopg2-binary
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "langflow==1.13.1" "psycopg[binary]" psycopg2-binary
 RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch torchvision
 RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "lfx-docling[local,image-description]" "python-calamine" "lfx-bundles" neo4j pdfplumber easyocr \
     && rm -rf /app/.venv/lib/python3.13/site-packages/faker/providers/*/uk_UA /app/data/.cache/uv/archive-v0/*/faker/providers/*/uk_UA
@@ -30,7 +30,7 @@ RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "lfx-docling[lo
 RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python -U "pillow>=13.0.0" "certifi>=2026.10.19"
 
 # бандл фронтенда должен совпадать с патчем (иначе COPY ниже положит патч на несуществующий файл)
-RUN test -f /app/.venv/lib/python3.13/site-packages/langflow/frontend/assets/index-CpAth-6K.js
+RUN test -f /app/.venv/lib/python3.13/site-packages/langflow/frontend/assets/index-Cx3BWvY6.js
 
 ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 \
     HF_HOME=/app/data/.cache/huggingface
@@ -63,7 +63,7 @@ COPY patched_file.py /app/.venv/lib/python3.13/site-packages/lfx/components/file
 COPY patched_tracing.py /app/.venv/lib/python3.13/site-packages/lfx/services/tracing/service.py
 COPY patched_docling_inline.py /app/.venv/lib/python3.13/site-packages/lfx_docling/components/docling/docling_inline.py
 COPY patched_qdrant_bundle.py /app/.venv/lib/python3.13/site-packages/lfx_bundles/qdrant/qdrant.py
-COPY patched_frontend_index.js /app/.venv/lib/python3.13/site-packages/langflow/frontend/assets/index-CpAth-6K.js
+COPY patched_frontend_index.js /app/.venv/lib/python3.13/site-packages/langflow/frontend/assets/index-Cx3BWvY6.js
 COPY patched_chat.py /app/.venv/lib/python3.13/site-packages/lfx/components/input_output/chat.py
 COPY patched_lfx_schemas.py /app/.venv/lib/python3.13/site-packages/lfx/utils/schemas.py
 COPY patched_langflow_schemas.py /app/.venv/lib/python3.13/site-packages/langflow/utils/schemas.py
@@ -88,6 +88,24 @@ COPY simpleui/ /app/simpleui/
 # LFX-тулкит: remote достаёт его отсюда (docker cp) — git remote недоступен
 COPY lfx_builder/ /opt/lfx_builder/
 RUN chown -R 1000:0 /app
+
+# ИБ: ОС-пакеты до 1.8.7 + удаление заголовков ядра и dev-пакетов
+# (linux-libc-dev* = 350 CVE из отчёта кодаскоринга, в runtime не нужны; libbrotli-dev — dev-файлы)
+RUN sed -i 's|frozen/1.8_x86-64/1.8.4|frozen/1.8_x86-64/1.8.7|g' /etc/apt/sources.list \
+    && apt-get update \
+    && apt-get dist-upgrade -y \
+    && (apt-get purge -y linux-libc-dev 'linux-libc-dev-.*' libbrotli-dev || true) \
+    && apt-get autoremove -y --purge \
+    && rm -rf /var/lib/apt/lists/*
+
+# ИБ: CVE-2023-37920 — удаление отозванных ePKI/E-Tugra root-CA (пересборка ca-certificates)
+COPY ca_patch.sh /tmp/ca_patch.sh
+RUN sh /tmp/ca_patch.sh && rm -f /tmp/ca_patch.sh
+
+# ИБ: uv-кэш (фантомные dist-info старых версий в SBOM). gpgme НЕ пуржим:
+# soffice.bin линкуется с libgpgmepp.so.6 — удаление ломает конвертацию документов
+RUN rm -rf /app/data/.cache/uv
+
 USER user
 
 ARG APP_VERSION=dev
