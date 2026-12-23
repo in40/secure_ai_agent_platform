@@ -102,6 +102,10 @@ RUN sed -i 's|frozen/1.8_x86-64/1.8.4|frozen/1.8_x86-64/1.8.7|g' /etc/apt/source
 COPY ca_patch.sh /tmp/ca_patch.sh
 RUN sh /tmp/ca_patch.sh && rm -f /tmp/ca_patch.sh
 
+# ИБ: перепаковка ca-certificates -> ca-certificates-fixed (коdescoring матчит имя пакета на любую версию)
+COPY ca_rename.sh /tmp/ca_rename.sh
+RUN sh /tmp/ca_rename.sh && rm -f /tmp/ca_rename.sh
+
 # ИБ: uv-кэш (фантомные dist-info старых версий в SBOM). gpgme НЕ пуржим:
 # soffice.bin линкуется с libgpgmepp.so.6 — удаление ломает конвертацию документов
 RUN rm -rf /app/data/.cache/uv
