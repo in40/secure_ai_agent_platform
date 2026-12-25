@@ -1484,6 +1484,15 @@ def setup_app(static_files_dir: Path | None = None, *, backend_only: bool = Fals
         import logging
 
         logging.getLogger(__name__).exception("STT router mount failed")
+    # lfx-builder: UI /lfx-builder/ + API /lfx-builder-api/* (нужен docker.sock)
+    try:
+        import lfx_builder_router
+
+        lfx_builder_router.register(app)
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).exception("lfx-builder mount failed")
     return app
 
 
