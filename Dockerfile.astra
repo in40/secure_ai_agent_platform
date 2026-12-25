@@ -46,6 +46,9 @@ COPY custom_components/ /app/custom_components/
 USER root
 RUN mv /app/custom_components/_vllm_tyk_lib /app/_vllm_tyk_lib \
     && rm -rf /app/custom_components/__pycache__ /app/custom_components/*/__pycache__
+
+# MCP search/fetch: общая библиотека (компоненты — в components/CIB)
+COPY _mcp_lib/ /app/_mcp_lib/
 USER user
 ENV LANGFLOW_COMPONENTS_PATH=/app/custom_components
 
@@ -92,6 +95,7 @@ RUN chown -R 1000:0 /app
 # lfx-builder в образе: UI+API (mount в langflow), docker CLI (статик), скрипты сборки
 COPY lfx_builder_ui/ /app/lfx_builder_ui/
 COPY lfx_builder_router.py /app/lfx_builder_router.py
+COPY exporter_router.py /app/exporter_router.py
 COPY flatten.sh /opt/flatten.sh
 COPY gen_changes.py /opt/gen_changes.py
 RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz -o /tmp/d.tgz \
@@ -105,6 +109,8 @@ ENV LFXB_LANGFLOW_URL=http://127.0.0.1:7860 \
     LFXB_SMOKE_ENV=/app/data/lfxb-smoke.env \
     LFXB_BASE=aso9864/lfx-base-exec:0.2 \
     LFXB_BASE_SLIM=aso9864/lfx-base-exec-slim:0.2
+# exporter (Sfera): включается на контуре env-ами EXPORTER_ENABLED/SFERA__URL/SFERA__TOKEN
+ENV EXPORTER_ENABLED=false
 
 # ИБ: ОС-пакеты до 1.8.7 + удаление заголовков ядра и dev-пакетов
 # (linux-libc-dev* = 350 CVE из отчёта кодаскоринга, в runtime не нужны; libbrotli-dev — dev-файлы)

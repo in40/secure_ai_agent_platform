@@ -1204,6 +1204,16 @@ def create_app():
 
     app.include_router(router)
     app.include_router(health_check_router)
+    # exporter: /api/v1/exporter/* — экспорт flow в lfx через Sfera (без docker).
+    # Монтируется ДО catch-all GET /api/{path} (иначе его GET будут съедать 404-заглушку).
+    try:
+        import exporter_router
+
+        app.include_router(exporter_router.router, prefix="/api/v1/exporter", tags=["Exporter"])
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).exception("exporter mount failed")
     app.include_router(log_router)
 
     # Discover and register additional routers from plugins (langflow.plugins entry-point)
