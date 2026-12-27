@@ -50,35 +50,10 @@ class Flow:
         for k, val in (fields or {}).items():
             if k in tpl and isinstance(tpl[k], dict):
                 tpl[k]["value"] = val
-        # outputs: из интроспекции + широкие типы (для валидации рёбер 1.14)
-        outs = COMP_OUTS.get(obj.get("display_name", ""), {})
-        live_outs = obj.get("outputs") or []
-        if outs and live_outs:
-            outs_list = []
-            for o in live_outs:
-                o = dict(o)
-                actual = outs.get(o.get("name"))
-                if actual:
-                    o["types"] = sorted(set(actual + WIDE))
-                    o["selected"] = actual[0]
-                outs_list.append(o)
-        else:
-            outs_list = live_outs or tpl.get("outputs") or []
-        tpl["outputs"] = outs_list
-        if outs and live_outs:
-            obj["outputs"] = outs_list
-        code = tpl.get("code", {}).get("value", "")
-        if code and outs:
-            lines = code.splitlines(keepends=True)
-            for j, ln in enumerate(lines):
-                nm = re.search(r'name="(\w+)"', ln)
-                if "Output(" in ln and nm and nm.group(1) in outs:
-                    lit = repr(sorted(set(outs[nm.group(1)] + WIDE)))
-                    if "types=" in ln:
-                        lines[j] = re.sub(r"types=\[[^\]]*\]", "types=" + lit, ln)
-                    elif ln.rstrip().endswith("),"):
-                        lines[j] = ln.rstrip()[:-2] + ", types=" + lit + "),\n"
-            tpl["code"]["value"] = "".join(lines)
+        # узел = чистый каталожный объект (без правок code/outputs),
+        # иначе UI считает drift и показывает "Flow needs review"
+        if not tpl.get("outputs"):
+            tpl["outputs"] = obj.get("outputs") or []
         node = {
             "id": nid,
             "type": "genericNode",
@@ -98,7 +73,7 @@ class Flow:
         out_types = WIDE
         for o in sobj.get("outputs") or []:
             if isinstance(o, dict) and o.get("name") == out_name and o.get("types"):
-                out_types = sorted(set(o["types"]) | set(WIDE))
+                out_types = o["types"]
                 break
         tin = dobj["template"].get(field_name)
         in_types = (tin.get("input_types") or tin.get("types") or []) if isinstance(tin, dict) else []
@@ -222,7 +197,7 @@ E("ci4", "message", "mcp_f", "url")
 E("ci4", "message", "cib1", "input_value")
 E("cib1", "text_output", "ground", "answer")
 E("ci4", "message", "ground", "context")
-E("ground", "verdict", "co7", "input_value")
+E("ground", "grounded_answer", "co7", "input_value")
 
 # ── ветка 5: Agent + Tool Guard ────
 N("ci5", "ChatInput", {"input_value": "посчитай 2+2"}, 0, 11)
@@ -232,7 +207,6 @@ N("agent", "Agent", None, 3, 11)
 N("co8", "ChatOutput", None, 4, 11)
 E("calc", "result_tool", "tguard", "inner_tool")
 E("tguard", "tool", "agent", "tools")
-E("llm_c", "model_output", "agent", "model")
 E("ci5", "message", "agent", "input_value")
 E("agent", "response", "co8", "input_value")
 
@@ -244,7 +218,7 @@ N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": 
 N("co10", "ChatOutput", None, 2, 13)
 E("ci6", "message", "ftl", "input_value")
 E("ftl", "text_output", "co9", "input_value")
-E("epa", "text", "co10", "input_value")
+E("epa", "response", "co10", "input_value")
 
 used = {c for _, c, _ in f.nodes.values()}
 custom = {k for k in INDEX if k in {"ChatInputRouter", "RequestRouter", "UploadedFile", "VeriAgentInputGuard", "ContextBudgetGuard", "TykVLLMModel", "JsonSchemaValidate", "ChartRender", "DiagramRender", "DrawioDiagram", "TtsPiper", "DocumentExtractionRouter", "PDFPlumber", "DoclingRemote", "DocumentPageSplitter", "WorkspaceRepository", "ParserComponent", "ReportRender", "HitlApprove", "Notify", "MCPInternetSearch", "MCPFetchURL", "VeriAgentGroundingGuard", "VeriAgentToolGuard", "CIBCustomvLLMModel", "CIBNoThinkLLM", "FrontendToolsLLM", "EpaRestCall", "STTWhisper"} or k.startswith("ext:cib:")}
