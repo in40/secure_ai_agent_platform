@@ -274,15 +274,15 @@ def branch_agent(f):
 
 def branch_mobile(f):
     N, E = f.node, f.edge
-    N("ci", "ChatInput", {"input_value": "фронтенд-тулза / ping EPA"}, 0, 0)
+    N("ci", "ChatInput", {"input_value": "https://epa.example.local/api/ping"}, 0, 0)
     N("ftl", "FrontendToolsLLM", None, 1, 0)
     N("co1", "ChatOutput", None, 2, 0)
-    N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": "GET"}, 1, 1)
+    N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": "GET", "auth_mode": "none"}, 1, 1)
     N("co2", "ChatOutput", None, 2, 1)
     E("ci", "message", "ftl", "input_value")
     E("ftl", "text_output", "co1", "input_value")
     E("ci", "message", "epa", "url")
-    E("epa", "response", "co2", "input_value")
+    E("epa", "text", "co2", "input_value")
 
 
 NOTE1 = [[-560, -260, 700, 560,
@@ -311,9 +311,9 @@ NOTE6 = [[-560, -200, 700, 460,
 "Без `VERIAGENT_SIGNING_KEY` Tool Guard вернёт понятную ошибку."]]
 
 NOTE5 = [[-560, -200, 700, 460,
-"## ВИТРИНА-5: MOBILE + EPA\nДемо клиентских контрактов — обе ветки выполняются на каждое сообщение.\n\n"
-"**Frontend Tools LLM:** рассчитан на клиент, который объявляет tools в запросе (mobile-сценарии). В Playground tools нет → узел возвращает **ожидаемую ошибку контракта** — это и есть демонстрация.\n\n"
-"**EPA REST Call:** GET на демо-URL `epa.example.local` (не существует) → **ожидаемая понятная сетевая ошибка**. С реальным EPA-эндпоинтом (env EPA__*) вернёт тело ответа."]]
+"## ВИТРИНА-5: MOBILE + EPA\nДемо клиентских контрактов — обе ветки выполняются на каждое сообщение и завершаются **ожидаемыми explanatory-ошибками** (это и есть демонстрация, flow при этом не падает).\n\n"
+"**Frontend Tools LLM:** нужен клиент, объявляющий tools в запросе (mobile-контракт). В Playground вернёт сообщение с текстом ошибки контракта.\n\n"
+"**EPA REST Call:** URL подаётся текстом сообщения (в поле ввода уже стоит демо-URL `https://epa.example.local/api/ping` — не существует, будет понятная сетевая ошибка). Отправьте свой URL текстом — с реальным EPA (env EPA__*) вернёт тело ответа."]]
 
 import sys
 want = set(sys.argv[1:]) or {"text", "doc", "audio", "web", "mobile", "agent"}

@@ -126,44 +126,51 @@ class FrontendToolsLLMComponent(Component):
     ]
 
     async def text_response(self) -> Message:
-        settings = get_vllm_tyk_settings()
-        model_name = str(self.model_name or MODEL_CHOICES[0]).strip()
-        messages, tools = _parse_payload(_extract_text(self.input_value))
-        system_text = _extract_text(self.system_message).strip()
-        logger.info(
-            "FrontendToolsLLM: запрос",
-            model=model_name,
-            messages=len(messages),
-            tools=len(tools),
-            system_chars=len(system_text),
-        )
-        request = vllm_call.VllmTykChatRequest(
-            model_name=model_name,
-            system_message=system_text,
-            messages=tuple(messages),
-            tools=tuple(tools),
-            max_tokens=int(self.max_tokens or 4000),
-            temperature=float(self.temperature) if self.temperature is not None else 0.1,
-            enable_thinking=False,
-        )
-        message = await vllm_call.ainvoke_vllm_chat_message(settings, request)
-        tool_calls = message.get("tool_calls") or []
-        if tool_calls:
-            calls = []
-            for tc in tool_calls:
-                fn = tc.get("function") or {}
-                args_raw = fn.get("arguments") or "{}"
-                try:
-                    args: object = json.loads(args_raw)
-                except json.JSONDecodeError:
-                    args = args_raw
-                calls.append({"call_id": tc.get("id") or "", "name": fn.get("name") or "", "arguments": args})
-            out = Message(text=json.dumps({"type": "tool_call", "calls": calls}, ensure_ascii=False))
-            logger.info("FrontendToolsLLM: tool-вызов наружу", calls=[c["name"] for c in calls])
-        else:
-            text = message.get("content") or message.get("reasoning") or ""
-            text = vllm_call.strip_llm_thinking(str(text)).strip()
-            out = Message(text=text)
-            logger.info("FrontendToolsLLM: текстовый ответ", chars=len(text))
-        self.status = out
-        return out
+        try:
+                settings = get_vllm_tyk_settings()
+                model_name = str(self.model_name or MODEL_CHOICES[0]).strip()
+                messages, tools = _parse_payload(_extract_text(self.input_value))
+                system_text = _extract_text(self.system_message).strip()
+                logger.info(
+                    "FrontendToolsLLM: запрос",
+                    model=model_name,
+                    messages=len(messages),
+                    tools=len(tools),
+                    system_chars=len(system_text),
+                )
+                request = vllm_call.VllmTykChatRequest(
+                    model_name=model_name,
+                    system_message=system_text,
+                    messages=tuple(messages),
+                    tools=tuple(tools),
+                    max_tokens=int(self.max_tokens or 4000),
+                    temperature=float(self.temperature) if self.temperature is not None else 0.1,
+                    enable_thinking=False,
+                )
+                message = await vllm_call.ainvoke_vllm_chat_message(settings, request)
+                tool_calls = message.get("tool_calls") or []
+                if tool_calls:
+                    calls = []
+                    for tc in tool_calls:
+                        fn = tc.get("function") or {}
+                        args_raw = fn.get("arguments") or "{}"
+                        try:
+                            args: object = json.loads(args_raw)
+                        except json.JSONDecodeError:
+                            args = args_raw
+                        calls.append({"call_id": tc.get("id") or "", "name": fn.get("name") or "", "arguments": args})
+                    out = Message(text=json.dumps({"type": "tool_call", "calls": calls}, ensure_ascii=False))
+                    logger.info("FrontendToolsLLM: tool-вызов наружу", calls=[c["name"] for c in calls])
+                else:
+                    text = message.get("content") or message.get("reasoning") or ""
+                    text = vllm_call.strip_llm_thinking(str(text)).strip()
+                    out = Message(text=text)
+                    logger.info("FrontendToolsLLM: текстовый ответ", chars=len(text))
+                self.status = out
+                return out
+        except Exception as exc:  # noqa: BLE001
+            return Message(
+                text=f"Frontend Tools LLM (демо-ошибка контракта): {type(exc).__name__}: {str(exc)[:200]}"
+                "\nДля этого компонента нужен клиент, объявляющий tools в запросе (mobile-контракт).",
+                error=True,
+            )

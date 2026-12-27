@@ -75,8 +75,18 @@ class EpaRestCallComponent(Component):
     ]
 
     async def as_message(self) -> Message:
-        result = await self.build_response()
-        return Message(text=json.dumps(result.data, ensure_ascii=False))
+        try:
+            url = _as_text(self.url).strip()
+            if not url.startswith(("http://", "https://")):
+                msg = f"URL должен начинаться с http(s)://, получено: {url[:80]!r}"
+                raise ValueError(msg)
+            result = await self.build_response()
+            return Message(text=json.dumps(result.data, ensure_ascii=False))
+        except Exception as exc:  # noqa: BLE001
+            return Message(
+                text=f"EPA REST Call (демо-ошибка контракта): {type(exc).__name__}: {str(exc)[:200]}",
+                error=True,
+            )
 
     def _headers(self, token: str | None) -> dict[str, str]:
         headers: dict[str, str] = {}

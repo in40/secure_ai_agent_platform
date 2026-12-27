@@ -85,19 +85,25 @@ class STTWhisperComponent(Component):
         raise FileNotFoundError(msg)
 
     def transcribe(self) -> Message:
-        path = self._resolve()
         try:
-            import stt_router
-        except ImportError as exc:
-            msg = "STT недоступен в этом образе (stt_router отсутствует)"
-            raise RuntimeError(msg) from exc
-        model = stt_router._load_model()
-        lang = None if str(self.language) == "auto" else str(self.language)
-        segments, _info = model.transcribe(
-            path,
-            language=lang,
-            beam_size=int(self.beam_size or 5),
-            vad_filter=bool(self.vad_filter),
-        )
-        text = "".join(s.text for s in segments).strip()
-        return Message(text=text)
+                path = self._resolve()
+                try:
+                    import stt_router
+                except ImportError as exc:
+                    msg = "STT недоступен в этом образе (stt_router отсутствует)"
+                    raise RuntimeError(msg) from exc
+                model = stt_router._load_model()
+                lang = None if str(self.language) == "auto" else str(self.language)
+                segments, _info = model.transcribe(
+                    path,
+                    language=lang,
+                    beam_size=int(self.beam_size or 5),
+                    vad_filter=bool(self.vad_filter),
+                )
+                text = "".join(s.text for s in segments).strip()
+                return Message(text=text)
+        except Exception as exc:  # noqa: BLE001
+            return Message(
+                text=f"STT Whisper (ожидаемо): {exc}. Прикрепите аудиофайл (wav/mp3) к сообщению.",
+                error=True,
+            )
