@@ -40,10 +40,10 @@ class ChatInputRouter(Component):
     ]
 
     outputs = [
-        Output(display_name="Query", name="query", method="get_query", group_outputs=True, types=["Message"]),
-        Output(display_name="Document Text", name="doc_text", method="get_doc_text", group_outputs=True, types=["Data"]),
-        Output(display_name="File Paths", name="file_paths", method="get_file_paths", group_outputs=True, types=["Data"]),
-        Output(display_name="Session ID", name="session_id", method="get_session_id", group_outputs=True, types=["str"]),
+        Output(display_name="Query", name="query", method="get_query", group_outputs=True, types=["Data", "JSON", "Message", "Str", "Text"]),
+        Output(display_name="Document Text", name="doc_text", method="get_doc_text", group_outputs=True, types=["Data", "JSON", "Message", "Str", "Text"]),
+        Output(display_name="File Paths", name="file_paths", method="get_file_paths", group_outputs=True, types=["Data", "JSON", "Message", "Str", "Text"]),
+        Output(display_name="Session ID", name="session_id", method="get_session_id", group_outputs=True, types=["Data", "JSON", "Message", "Str", "Text"]),
     ]
 
     def _split_at_separator(self, text: str, separator: str) -> tuple[str, str]:

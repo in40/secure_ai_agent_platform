@@ -70,8 +70,8 @@ class EpaRestCallComponent(Component):
     ]
 
     outputs = [
-        Output(name="response", display_name="Response", method="build_response", types=["Data"]),
-        Output(name="text", display_name="Response Text", method="as_message", types=["Message"]),
+        Output(name="response", display_name="Response", method="build_response", types=["Data", "JSON", "Message", "Str", "Text"]),
+        Output(name="text", display_name="Response Text", method="as_message", types=["Data", "JSON", "Message", "Str", "Text"]),
     ]
 
     async def as_message(self) -> Message:

@@ -23,10 +23,7 @@ def api(path, data=None):
 
 WIDE = ["Data", "Message", "Str", "Text", "JSON", "Dictionary", "Tool", "LanguageModel"]
 _c = json.load(open("/tmp/comp_ru.json"))
-COMP_OUTS = {x["display_name"]: {o["name"]: [t for t in o["types"] if t] or ["Message"] for o in x["outputs"]} for x in _c if "error" not in x}
-COMP_OUTS.setdefault("Chat Input", {"message": ["Message"]})
-COMP_OUTS.setdefault("Agent", {"response": ["Message"]})
-COMP_OUTS.setdefault("Calculator", {"output": ["Data"], "tool": ["Tool"]})
+COMP_OUTS = {x["display_name"]: {o["name"]: [t for t in o["types"] if t] for o in x["outputs"]} for x in _c if "error" not in x}
 ALL = api("/all")
 INDEX = {}
 for cat, v in ALL.items():
@@ -55,10 +52,21 @@ class Flow:
                 tpl[k]["value"] = val
         # outputs: из интроспекции + широкие типы (для валидации рёбер 1.14)
         outs = COMP_OUTS.get(obj.get("display_name", ""), {})
-        tpl["outputs"] = [
-            {"name": k, "types": sorted(set(v + WIDE)), "selected": False, "display_name": k, "_type": "output"}
-            for k, v in outs.items()
-        ] or tpl.get("outputs")
+        live_outs = obj.get("outputs") or []
+        if outs and live_outs:
+            outs_list = []
+            for o in live_outs:
+                o = dict(o)
+                actual = outs.get(o.get("name"))
+                if actual:
+                    o["types"] = sorted(set(actual + WIDE))
+                    o["selected"] = actual[0]
+                outs_list.append(o)
+        else:
+            outs_list = live_outs or tpl.get("outputs") or []
+        tpl["outputs"] = outs_list
+        if outs and live_outs:
+            obj["outputs"] = outs_list
         code = tpl.get("code", {}).get("value", "")
         if code and outs:
             lines = code.splitlines(keepends=True)
@@ -88,19 +96,26 @@ class Flow:
         snid, stype, sobj = self.nodes[src_alias]
         dnid, dtype, dobj = self.nodes[dst_alias]
         out_types = WIDE
+        for o in sobj.get("outputs") or []:
+            if isinstance(o, dict) and o.get("name") == out_name and o.get("types"):
+                out_types = sorted(set(o["types"]) | set(WIDE))
+                break
         tin = dobj["template"].get(field_name)
-        in_types = (tin.get("input_types") or tin.get("types") or WIDE) if isinstance(tin, dict) else WIDE
-        if not in_types:
-            in_types = WIDE
+        in_types = (tin.get("input_types") or tin.get("types") or []) if isinstance(tin, dict) else []
+        f_type = tin.get("type") if isinstance(tin, dict) else None
+        if f_type is None:
+            f_type = "other"
+        if not in_types and f_type not in out_types:
+            out_types = out_types + [f_type]
         self.edges.append({
             "id": f"{snid}|{out_name}->{dnid}|{field_name}",
             "source": snid,
             "target": dnid,
             "sourceHandle": json.dumps({"dataType": stype, "id": snid, "name": out_name, "output_types": out_types}),
-            "targetHandle": json.dumps({"fieldName": field_name, "id": dnid, "inputTypes": in_types, "type": "other"}),
+            "targetHandle": json.dumps({"fieldName": field_name, "id": dnid, "inputTypes": in_types, "type": f_type}),
             "data": {
                 "sourceHandle": {"dataType": stype, "id": snid, "name": out_name, "output_types": out_types},
-                "targetHandle": {"fieldName": field_name, "id": dnid, "inputTypes": in_types, "type": "other"},
+                "targetHandle": {"fieldName": field_name, "id": dnid, "inputTypes": in_types, "type": f_type},
             },
             "type": "custom",
             "selected": False,
@@ -180,8 +195,7 @@ E("der", "pdfplumber", "pdfp", "file_path")
 E("der", "docling", "docr", "input_files")
 E("pdfp", "data", "split", "file_path")
 E("split", "parts", "budget", "exported")
-E("budget", "accepted", "rd", "exported")
-E("rd", "document", "parser", "input_data")
+E("budget", "accepted", "parser", "input_data")
 E("parser", "parsed_text", "report", "data")
 E("report", "message", "hitl", "question")
 E("hitl", "message", "notify", "body")
@@ -249,5 +263,9 @@ flow = {
     "description": "Демонстрация всех кастомных компонентов: текст/файл/аудио/веб/agent/mobile ветки.",
     "data": {"nodes": f.node_list, "edges": f.edges, "viewport": {"x": 40, "y": 40, "zoom": 0.3}},
 }
+res_dump = open("/tmp/flow_built.json", "w")
+import json as _j
+_j.dump(flow, res_dump)
+res_dump.close()
 res = api("/flows/", flow)
 print("flow_id:", res["id"], "| узлов:", len(f.node_list), "| связей:", len(f.edges))

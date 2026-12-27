@@ -29,7 +29,7 @@ class DoclingRemoteComponent(Component):
             file_types=["pdf", "docx", "pptx", "xlsx", "png", "jpg", "jpeg", "tiff", "bmp", "html", "md"],
             is_list=True,
             required=True,
-        ),
+         input_types=["File", "Data", "Message", "Str"]),
         StrInput(
             name="base_url",
             display_name="Docling Serve URL",
@@ -99,8 +99,8 @@ class DoclingRemoteComponent(Component):
     ]
 
     outputs = [
-        Output(display_name="Text", name="text_out", method="build_text", group_outputs=True),
-        Output(display_name="Docling JSON", name="doc_json", method="build_doc_json", group_outputs=True),
+        Output(display_name="Text", name="text_out", method="build_text", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
+        Output(display_name="Docling JSON", name="doc_json", method="build_doc_json", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _resolve_paths(self) -> list[str]:

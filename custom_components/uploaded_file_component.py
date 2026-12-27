@@ -28,13 +28,13 @@ class UploadedFileComponent(Component):
             is_list=False,
             dynamic=True,
             show=True,
-        ),
+         input_types=["Str", "Message", "Data", "Text"]),
     ]
 
     outputs = [
-        Output(display_name="File Path", name="file_path_out", method="build_path", group_outputs=True),
-        Output(display_name="File Data", name="file_data", method="build_data", group_outputs=True),
-        Output(display_name="Filename", name="filename", method="build_filename", group_outputs=True),
+        Output(display_name="File Path", name="file_path_out", method="build_path", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
+        Output(display_name="File Data", name="file_data", method="build_data", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
+        Output(display_name="Filename", name="filename", method="build_filename", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _config_dir(self) -> str:

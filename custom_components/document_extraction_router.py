@@ -20,8 +20,8 @@ class DocumentExtractionRouter(Component):
                  info="Base path for server files. Defaults to DOCUMENT_WORKSPACE_ROOT, then Langflow storage."),
     ]
     outputs = [
-        Output(name="docling", display_name="Docling (OCR / DOCX)", method="docling", group_outputs=True),
-        Output(name="pdfplumber", display_name="PDFPlumber", method="pdfplumber_path", group_outputs=True),
+        Output(name="docling", display_name="Docling (OCR / DOCX)", method="docling", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
+        Output(name="pdfplumber", display_name="PDFPlumber", method="pdfplumber_path", group_outputs=True, types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _pre_run_setup(self):

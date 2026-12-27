@@ -45,8 +45,8 @@ StrInput(name="judge_url", display_name="Judge URL", info="OpenAI-compatible jud
     ]
 
     outputs = [
-        Output(display_name="Guarded Text", name="guarded", method="as_message"),
-        Output(display_name="Verdict", name="verdict", method="as_data"),
+        Output(display_name="Guarded Text", name="guarded", method="as_message", types=["Message", "Data", "Str", "Text", "JSON"]),
+        Output(display_name="Verdict", name="verdict", method="as_data", types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _scan(self, text: str) -> list:

@@ -19,10 +19,10 @@ class RequestRouter(Component):
 
     inputs = [HandleInput(name="chat_message", display_name="Chat Message", input_types=["Message"], required=True)]
     outputs = [
-        Output(name="upload", display_name="Upload Message", method="upload_message", types=["Message"], group_outputs=True, tool_mode=False),
-        Output(name="session_id", display_name="Session ID", method="upload_session_id", types=["JSON"], group_outputs=True, tool_mode=False),
-        Output(name="question", display_name="User Question", method="question_message", types=["Message"], group_outputs=True, tool_mode=False),
-        Output(name="error", display_name="Error", method="error_message", types=["Message"], group_outputs=True, tool_mode=False),
+        Output(name="upload", display_name="Upload Message", method="upload_message", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="session_id", display_name="Session ID", method="upload_session_id", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="question", display_name="User Question", method="question_message", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="error", display_name="Error", method="error_message", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
     ]
     _SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
     _ERRORS = {

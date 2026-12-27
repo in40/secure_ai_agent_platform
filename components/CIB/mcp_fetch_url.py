@@ -40,7 +40,7 @@ class MCPFetchURL(Component):
         ),
     ]
     outputs = [
-        Output(name="content", display_name="Content", method="fetch"),
+        Output(name="content", display_name="Content", method="fetch", types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def fetch(self) -> Data:

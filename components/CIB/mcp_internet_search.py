@@ -29,7 +29,7 @@ class MCPInternetSearch(Component):
         MessageTextInput(name="query", display_name="Search Query", tool_mode=True),
     ]
     outputs = [
-        Output(name="results", display_name="Results", method="search"),
+        Output(name="results", display_name="Results", method="search", types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _search_endpoint(self, settings: McpSettings) -> str:

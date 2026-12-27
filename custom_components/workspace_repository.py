@@ -47,11 +47,11 @@ class WorkspaceRepository(Component):
                     info="The successful Read Document result for this question."),
     ]
     outputs = [
-        Output(name="file_path", display_name="File Path", method="preflight_file", types=["JSON"], group_outputs=True, tool_mode=False),
-        Output(name="receipt", display_name="Saved", method="write_receipt", types=["Message"], group_outputs=True, tool_mode=False),
-        Output(name="document", display_name="Document", method="read_document", types=["JSON"], group_outputs=True, tool_mode=False),
-        Output(name="saved_answer", display_name="Answer", method="saved_answer", types=["Message"], group_outputs=True, tool_mode=False),
-        Output(name="error", display_name="Error", method="error_message", types=["Message"], group_outputs=True, tool_mode=False),
+        Output(name="file_path", display_name="File Path", method="preflight_file", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="receipt", display_name="Saved", method="write_receipt", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="document", display_name="Document", method="read_document", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="saved_answer", display_name="Answer", method="saved_answer", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
+        Output(name="error", display_name="Error", method="error_message", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True, tool_mode=False),
     ]
 
     _PLAYGROUND_USER = "local-dev-user"

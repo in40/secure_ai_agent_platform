@@ -46,13 +46,13 @@ class ContextBudgetGuard(Component):
                  info="Set the same positive allowance in both modes for chat formatting, Calculator tool schema and Agent tool-call/result context."),
     ]
     outputs = [
-        Output(name="accepted", display_name="Checked Markdown", method="accepted_export", types=["JSON"],
+        Output(name="accepted", display_name="Checked Markdown", method="accepted_export", types=["Data", "JSON", "Message", "Str", "Text"],
                group_outputs=True, tool_mode=False, info="Send the unchanged Markdown and Docling fields, plus budget metrics, to Save Document."),
-        Output(name="accepted_question", display_name="Checked User Question", method="checked_question", types=["Message"],
+        Output(name="accepted_question", display_name="Checked User Question", method="checked_question", types=["Data", "JSON", "Message", "Str", "Text"],
                group_outputs=True, tool_mode=False, info="Connect to Agent.input_value. Contains only the original question and its session ID."),
-        Output(name="accepted_prompt", display_name="Checked System Prompt", method="checked_prompt", types=["Message"],
+        Output(name="accepted_prompt", display_name="Checked System Prompt", method="checked_prompt", types=["Data", "JSON", "Message", "Str", "Text"],
                group_outputs=True, tool_mode=False, info="Connect to Agent.system_prompt. Contains exactly the rendered system text checked by the guard."),
-        Output(name="rejected", display_name="Error", method="budget_error", types=["Message"],
+        Output(name="rejected", display_name="Error", method="budget_error", types=["Data", "JSON", "Message", "Str", "Text"],
                group_outputs=True, tool_mode=False, info="On error, connect to Chat Output for a JSON code and a Russian diagnostic."),
     ]
     _VIEWS = {

@@ -122,7 +122,7 @@ class FrontendToolsLLMComponent(Component):
     ]
 
     outputs = [
-        Output(name="text_output", display_name="Answer / Tool Call", method="text_response", types=["Message"]),
+        Output(name="text_output", display_name="Answer / Tool Call", method="text_response", types=["Data", "JSON", "Message", "Str", "Text"]),
     ]
 
     async def text_response(self) -> Message:

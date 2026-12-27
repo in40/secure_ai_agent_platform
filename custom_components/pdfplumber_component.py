@@ -59,7 +59,7 @@ class PDFPlumberComponent(Component):
     ]
 
     outputs = [
-        Output(display_name="Data", name="data", method="build_output"),
+        Output(display_name="Data", name="data", method="build_output", types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     def _config_dir(self) -> str:

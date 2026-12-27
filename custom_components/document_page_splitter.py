@@ -63,7 +63,7 @@ class DocumentPageSplitterComponent(Component):
     ]
 
     outputs = [
-        Output(display_name="Parts", name="parts", method="split_documents"),
+        Output(display_name="Parts", name="parts", method="split_documents", types=["Message", "Data", "Str", "Text", "JSON"]),
     ]
 
     # ---------- path resolution ----------
