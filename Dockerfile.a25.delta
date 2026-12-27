@@ -1,0 +1,25 @@
+# astra25 = a24 + дельта новых компонентов (база alse-python утеряна prune'ом, стартуем от a24)
+FROM aso9864/langflow-v2:1.0.29-astra24
+USER root
+
+RUN export PATH=$PATH:/usr/sbin:/sbin && apt-get -qq update >/dev/null 2>&1; apt-get -qq install -y --no-install-recommends \
+    libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python \
+    "mmdr==0.4.3" "weasyprint" "matplotlib" "jsonschema" "python-docx" "openpyxl" "docxtpl" "piper-tts"
+
+RUN mkdir -p /app/tts-voices && cd /app/tts-voices \
+    && B=https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/dmitri/medium \
+    && curl -sL -o ru_RU-dmitri-medium.onnx $B/ru_RU-dmitri-medium.onnx \
+    && curl -sL -o ru_RU-dmitri-medium.onnx.json $B/ru_RU-dmitri-medium.onnx.json \
+    && test -s ru_RU-dmitri-medium.onnx
+
+# компоненты и роутеры (перезапись существующих — идемпотентно)
+COPY custom_components/ /app/custom_components/
+COPY components/CIB/ /app/custom_components/cib/
+COPY _mcp_lib/ /app/_mcp_lib/
+COPY exporter_router.py lfx_builder_router.py hitl_store.py hitl_router.py /app/
+COPY lfx_builder_ui/ /app/lfx_builder_ui/
+COPY patched_main.py /app/.venv/lib/python3.13/site-packages/langflow/main.py
+RUN rm -rf /app/custom_components/__pycache__ /app/custom_components/*/__pycache__ && chown -R 1000:0 /app
+USER user
