@@ -1,0 +1,15 @@
+# astra27 = a26 + правки витрины (widen types, storage-scope файлов, mermaid-нормализация,
+# graceful STT/EPA/FTL, Keyword Router, /files/images для не-изображений)
+FROM aso9864/langflow-v2:1.0.29-astra26
+USER root
+
+COPY custom_components/ /app/custom_components/
+COPY components/CIB/ /app/custom_components/cib/
+RUN rm -rf /app/custom_components/_vllm_tyk_lib /app/custom_components/__pycache__ /app/custom_components/cib/__pycache__
+
+# чат резолвит все вложения через /files/images — разрешить не-изображения
+# (nosniff + Content-Disposition: attachment в обработчике сохранены)
+COPY patch_files_nonimg.py /tmp/patch_files_nonimg.py
+RUN /app/.venv/bin/python3 /tmp/patch_files_nonimg.py && rm /tmp/patch_files_nonimg.py
+
+RUN chown -R 1000:0 /app
