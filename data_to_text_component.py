@@ -5,7 +5,7 @@
 import json
 
 from lfx.custom.custom_component.component import Component
-from lfx.inputs.inputs import HandleInput
+from lfx.inputs.inputs import MessageTextInput
 from lfx.schema.message import Message
 from lfx.template.field.base import Output
 
@@ -17,12 +17,7 @@ class DataToTextComponent(Component):
     name = "DataToText"
 
     inputs = [
-        HandleInput(
-            name="value",
-            display_name="Значение",
-            input_types=["Data", "JSON", "Dictionary", "Message", "Str", "Text", "dict"],
-            required=True,
-        ),
+        MessageTextInput(name="value", display_name="Значение", required=True),
     ]
 
     outputs = [

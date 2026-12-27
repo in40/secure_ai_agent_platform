@@ -94,8 +94,8 @@ class PiiRedact(Component):
     ]
 
     outputs = [
-        Output(name="message", display_name="Сообщение", method="build_message", types=["Message"]),
-        Output(name="report", display_name="Отчёт о находках", method="findings", types=["dict"]),
+        Output(name="message", display_name="Сообщение", method="build_message", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True),
+        Output(name="report", display_name="Отчёт о находках", method="findings", types=["Data", "JSON", "Message", "Str", "Text"], group_outputs=True),
     ]
 
     def build_message(self) -> Message:
