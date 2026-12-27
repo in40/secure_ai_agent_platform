@@ -157,41 +157,50 @@ DRAW_SYS = (
     'Верни СТРОГО JSON графа: {"nodes":[{"id":"a","label":"...","shape":"rect|rounded|diamond|ellipse"}],'
     '"edges":[{"from":"a","to":"b","label":"..."}]}. Без пояснений, подписи по-русски.'
 )
+REPORT_SYS = "Составь краткий текстовый отчёт по данным сообщения (2-4 предложения, по-русски). Без markdown-заголовков."
 CHART_SCHEMA = json.dumps({"type": "object", "required": ["type", "series"], "properties": {"type": {"type": "string"}, "series": {"type": "array"}}})
 DRAW_SCHEMA = json.dumps({"type": "object", "required": ["nodes", "edges"], "properties": {"nodes": {"type": "array"}, "edges": {"type": "array"}}})
 
 
 def branch_text(f):
     N, E = f.node, f.edge
-    N("ci", "ChatInput", {"input_value": "Дай отчёт по продажам за неделю"}, 0, 0)
+    N("ci", "ChatInput", {"input_value": "Дай отчёт по продажам за неделю (ключевые слова: график / mermaid / drawio / озвучка)"}, 0, 0)
     N("router1", "ChatInputRouter", None, 1, 0)
     N("guard1", "VeriAgentInputGuard", {"use_judge": False, "use_regex": True}, 2, 0)
     N("pii1", "PiiRedact", {"mode": "placeholder"}, 3, 0)
-    N("llm_c", "TykVLLMModel", {"system_message": CHART_SYS}, 4, 0)
-    N("llm_m", "TykVLLMModel", {"system_message": MMD_SYS}, 4, 1)
-    N("llm_d", "TykVLLMModel", {"system_message": DRAW_SYS}, 4, 2)
-    N("jsv_c", "JsonSchemaValidate", {"schema": CHART_SCHEMA}, 5, 0)
-    N("jsv_d", "JsonSchemaValidate", {"schema": DRAW_SCHEMA}, 5, 2)
-    N("chart", "ChartRender", None, 6, 0)
-    N("mmd", "DiagramRender", {"format": "png"}, 6, 1)
-    N("drawio", "DrawioDiagram", None, 6, 2)
-    N("tts", "TtsPiper", None, 6, 3)
-    N("co1", "ChatOutput", None, 7, 0)
-    N("co2", "ChatOutput", None, 7, 1)
-    N("co3", "ChatOutput", None, 7, 2)
-    N("co4", "ChatOutput", None, 7, 3)
+    N("kr", "KeywordRouter", None, 4, 0)
+    N("llm_c", "TykVLLMModel", {"system_message": CHART_SYS}, 5, 0)
+    N("llm_m", "TykVLLMModel", {"system_message": MMD_SYS}, 5, 1)
+    N("llm_d", "TykVLLMModel", {"system_message": DRAW_SYS}, 5, 2)
+    N("llm_t", "TykVLLMModel", {"system_message": REPORT_SYS}, 5, 3)
+    N("llm_txt", "TykVLLMModel", {"system_message": REPORT_SYS}, 5, 4)
+    N("jsv_c", "JsonSchemaValidate", {"schema": CHART_SCHEMA}, 6, 0)
+    N("jsv_d", "JsonSchemaValidate", {"schema": DRAW_SCHEMA}, 6, 2)
+    N("chart", "ChartRender", None, 7, 0)
+    N("mmd", "DiagramRender", {"format": "png"}, 7, 1)
+    N("drawio", "DrawioDiagram", None, 7, 2)
+    N("tts", "TtsPiper", None, 7, 3)
+    N("co1", "ChatOutput", None, 8, 0)
+    N("co2", "ChatOutput", None, 8, 1)
+    N("co3", "ChatOutput", None, 8, 2)
+    N("co4", "ChatOutput", None, 8, 3)
+    N("co5", "ChatOutput", None, 8, 4)
     E("ci", "message", "router1", "message")
     E("router1", "query", "guard1", "text")
     E("guard1", "guarded", "pii1", "text")
-    E("pii1", "message", "llm_c", "input_value")
-    E("pii1", "message", "llm_m", "input_value")
-    E("pii1", "message", "llm_d", "input_value")
+    E("pii1", "message", "kr", "message")
+    E("kr", "chart", "llm_c", "input_value")
+    E("kr", "diagram", "llm_m", "input_value")
+    E("kr", "drawio", "llm_d", "input_value")
+    E("kr", "tts", "llm_t", "input_value")
+    E("kr", "text", "llm_txt", "input_value")
     E("llm_c", "text_output", "jsv_c", "payload")
     E("llm_d", "text_output", "jsv_d", "payload")
     E("jsv_c", "message", "chart", "spec")
     E("llm_m", "text_output", "mmd", "diagram_code")
     E("jsv_d", "message", "drawio", "diagram_json")
-    E("llm_c", "text_output", "tts", "text")
+    E("llm_t", "text_output", "tts", "text")
+    E("llm_txt", "text_output", "co5", "input_value")
     E("chart", "message", "co1", "input_value")
     E("mmd", "message", "co2", "input_value")
     E("drawio", "message", "co3", "input_value")
@@ -287,7 +296,8 @@ def branch_mobile(f):
 
 NOTE1 = [[-560, -260, 700, 560,
 "## ВИТРИНА-1: ТЕКСТ\nОткрыть Playground (▶) и отправить сообщение (или run-API: `POST /api/v1/run/<flow_id>`, `x-api-key`, `{\"input_value\": \"...\", \"session_id\": \"test\"}`).\n\n"
-"Конвейер: ChatInput → ChatInput Router → VeriAgent Input Guard (regex-скан промпт-инъекций) → PII Redact (РФ) → 3×TYK vLLM (env VLLM__API_BASE/VLLM_API_KEY) → JSON Schema Validate → **график PNG** (Chart Render), **mermaid PNG** (Diagram Render), **.drawio** (Diagram Draw.io), **wav-озвучка** (TTS Piper ru) + текстовый отчёт.\n\n"
+"Конвейер: ChatInput → ChatInput Router → VeriAgent Input Guard (regex-скан промпт-инъекций) → PII Redact (РФ) → **Keyword Router** — дальше выполняется ТОЛЬКО одна ветка по ключевым словам сообщения (env VLLM__API_BASE/VLLM_API_KEY):\n"
+"• «график/чарт/chart» → JSON-спека → **график PNG** (Chart Render)\n• «mermaid/схема/процесс» → **mermaid PNG** (Diagram Render)\n• «drawio/draw» → JSON-граф → **.drawio** (Diagram Draw.io)\n• «озвуч/голос/аудио/tts» → отчёт → **wav** (TTS Piper ru)\n• без ключевых слов → **текстовый отчёт**\n\n"
 "Ожидания: валидный JSON проходит валидатор, невалидный — возвращается как текст ошибки. Без Tyk (env не задан/сервис недоступен) узлы TYK вернут человекочитаемую ошибку — это проверка error-контракта."]]
 
 NOTE2 = [[-560, -200, 700, 560,
