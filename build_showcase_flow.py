@@ -149,7 +149,6 @@ E("drawio", "message", "co3", "input_value")
 E("tts", "message", "co4", "input_value")
 
 # ── ветка 2: файл → извлечение → отчёт → согласование → уведомление ────
-N("ci2", "ChatInput", {"input_value": "Обработай документ"}, 0, 5)
 N("rr", "RequestRouter", None, 1, 5)
 N("uf", "UploadedFile", None, 2, 5)
 N("der", "DocumentExtractionRouter", None, 3, 5)
@@ -163,7 +162,6 @@ N("report", "ReportRender", {"format": "pdf"}, 9, 5)
 N("hitl", "HitlApprove", {"timeout_seconds": 120}, 10, 5)
 N("notify", "Notify", {"channel": "email", "target": "it@example.local", "subject": "Отчёт готов"}, 11, 5)
 N("co5", "ChatOutput", None, 12, 5)
-E("ci2", "message", "rr", "chat_message")
 E("rr", "upload", "uf", "file_path")
 E("uf", "file_path_out", "der", "file_path")
 E("der", "pdfplumber", "pdfp", "file_path")
@@ -177,46 +175,35 @@ E("hitl", "message", "notify", "body")
 E("notify", "message", "co5", "input_value")
 
 # ── ветка 3: аудио ────
-N("ci3", "ChatInput", {"input_value": "аудио-запрос"}, 0, 8)
 N("stt", "STTWhisper", None, 1, 8)
 N("nothink", "ext:cib:CIBNoThinkLLMComponent@extra", None, 2, 8)
 N("co6", "ChatOutput", None, 3, 8)
-E("ci3", "message", "stt", "audio_input")
 E("stt", "text", "nothink", "input_value")
 E("nothink", "text_output", "co6", "input_value")
 
 # ── ветка 4: веб/RAG ────
-N("ci4", "ChatInput", {"input_value": "найди новости про ИИ в РФ"}, 0, 9)
 N("mcp_s", "ext:cib:MCPInternetSearch@extra", None, 1, 9)
 N("mcp_f", "ext:cib:MCPFetchURL@extra", None, 2, 9)
 N("cib1", "ext:cib:CIBCustomvLLMModelComponent@extra", None, 3, 9)
 N("ground", "VeriAgentGroundingGuard", {"use_judge": False, "use_overlap": True}, 4, 9)
 N("co7", "ChatOutput", None, 5, 9)
-E("ci4", "message", "mcp_s", "query")
-E("ci4", "message", "mcp_f", "url")
-E("ci4", "message", "cib1", "input_value")
 E("cib1", "text_output", "ground", "answer")
-E("ci4", "message", "ground", "context")
 E("ground", "grounded_answer", "co7", "input_value")
 
 # ── ветка 5: Agent + Tool Guard ────
-N("ci5", "ChatInput", {"input_value": "посчитай 2+2"}, 0, 11)
 N("calc", "SearXNGTool", None, 1, 11)
 N("tguard", "VeriAgentToolGuard", {"use_scan": True}, 2, 11)
 N("agent", "Agent", None, 3, 11)
 N("co8", "ChatOutput", None, 4, 11)
 E("calc", "result_tool", "tguard", "inner_tool")
 E("tguard", "tool", "agent", "tools")
-E("ci5", "message", "agent", "input_value")
 E("agent", "response", "co8", "input_value")
 
 # ── ветка 6: mobile tools + EPA REST ────
-N("ci6", "ChatInput", {"input_value": "фронтенд-тулза"}, 0, 12)
 N("ftl", "FrontendToolsLLM", None, 1, 12)
 N("co9", "ChatOutput", None, 2, 12)
 N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": "GET"}, 1, 13)
 N("co10", "ChatOutput", None, 2, 13)
-E("ci6", "message", "ftl", "input_value")
 E("ftl", "text_output", "co9", "input_value")
 E("epa", "response", "co10", "input_value")
 
@@ -228,9 +215,41 @@ NOTES = json.load(open("/tmp/notes.json"))
 for i, (x, y, w, h, text) in enumerate(NOTES):
     f.node_list.append({
         "id": f"Note-showcase-{i}", "type": "noteNode", "position": {"x": x, "y": y},
-        "data": {"type": "note", "id": f"Note-showcase-{i}", "node": {"template": {"text": text, "font_size": 16, "_type": "note"}}, "width": w, "height": h, "label": ""},
+        "data": {"type": "note", "id": f"Note-showcase-{i}", "node": {"template": {"text": {"type": "str", "value": text, "note": True, "show": True, "name": "text", "display_name": ""}, "_type": "note"}, "description": text, "display_name": ""}, "width": w, "height": h, "label": ""},
         "selected": False, "dragging": False, "measured": {"width": w, "height": h},
     })
+
+
+# пост-обработка: selected выхода = тип, принимаемый ВСЕМИ целевыми полями этого выхода
+PRIO = ["Message", "LanguageModel", "Tool", "Data", "JSON", "Str", "Text", "Dictionary"]
+by_alias = {"DataFrame": "Data", "Table": "Data"}
+tgt = {}
+for e in f.edges:
+    sh = json.loads(e["sourceHandle"])
+    th = json.loads(e["targetHandle"])
+    dn = next(n for n in f.node_list if n["id"] == e["target"])
+    fld = dn["data"]["node"]["template"].get(th["fieldName"], {})
+    it = set(fld.get("input_types") or [])
+    it |= {by_alias.get(t, t) for t in list(it)}
+    tgt.setdefault((e["source"], sh["name"]), []).append(it)
+for (nid, oname), its in tgt.items():
+    node = next(n for n in f.node_list if n["id"] == nid)
+    if node.get("type") == "noteNode":
+        continue
+    common = set.intersection(*its) if its else set()
+    outs = node["data"]["node"].get("outputs") or []
+    o = next((x for x in outs if x.get("name") == oname), None)
+    if not o:
+        continue
+    cand = [t for t in PRIO if t in common and t in (o.get("types") or [])]
+    if cand and o.get("selected") != cand[0]:
+        o["selected"] = cand[0]
+        for e in f.edges:
+            sh = json.loads(e["sourceHandle"])
+            if e["source"] == nid and sh["name"] == oname:
+                sh["output_types"] = [cand[0]]
+                e["sourceHandle"] = json.dumps(sh)
+                e["data"]["sourceHandle"] = sh
 
 flow = {
     "name": "ВСЕ-КОМПОНЕНТЫ (витрина astra25)",
