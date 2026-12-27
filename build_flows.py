@@ -315,11 +315,19 @@ NOTE5 = [[-560, -200, 700, 460,
 "**Frontend Tools LLM:** рассчитан на клиент, который объявляет tools в запросе (mobile-сценарии). В Playground tools нет → узел возвращает **ожидаемую ошибку контракта** — это и есть демонстрация.\n\n"
 "**EPA REST Call:** GET на демо-URL `epa.example.local` (не существует) → **ожидаемая понятная сетевая ошибка**. С реальным EPA-эндпоинтом (env EPA__*) вернёт тело ответа."]]
 
+import sys
+want = set(sys.argv[1:]) or {"text", "doc", "audio", "web", "mobile", "agent"}
 ids = {}
-f1 = Flow(); branch_text(f1); f1.notes(NOTE1); ids["text"] = f1.post("ВИТРИНА-1 ТЕКСТ (astra25)", "LLM → чарт/mermaid/drawio/TTS: Tyk vLLM, JSON-валидация, PII, guard, диаграммы, озвучка.")
-f2 = Flow(); branch_doc(f2); f2.notes(NOTE2); ids["doc"] = f2.post("ВИТРИНА-2 ДОКУМЕНТ (astra25)", "Файл → извлечение (PDFPlumber/Docling) → split → budget → parser → PDF-отчёт → HITL → Notify.")
-f3 = Flow(); branch_audio(f3); f3.notes(NOTE3); ids["audio"] = f3.post("ВИТРИНА-3 АУДИО (astra25)", "wav/mp3 → STT Whisper → CIB NoThink LLM.")
-f4 = Flow(); branch_web(f4); f4.notes(NOTE4); ids["web"] = f4.post("ВИТРИНА-4 ВЕБ (astra25)", "MCP search/fetch + CIB vLLM + VeriAgent Grounding Guard.")
-f5 = Flow(); branch_mobile(f5); f5.notes(NOTE5); ids["mobile"] = f5.post("ВИТРИНА-5 MOBILE+EPA (astra25)", "Контракты: frontend tools (клиент с tools) и EPA REST (демо-URL) — ожидаемые ошибки.")
-f6 = Flow(); branch_agent(f6); f6.notes(NOTE6); ids["agent"] = f6.post("ВИТРИНА-6 AGENT (astra25)", "Agent + Tyk модель + тулза SearXNG под VeriAgent Tool Guard.")
+if "text" in want:
+    f1 = Flow(); branch_text(f1); f1.notes(NOTE1); ids["text"] = f1.post("ВИТРИНА-1 ТЕКСТ (astra25)", "LLM → чарт/mermaid/drawio/TTS: Tyk vLLM, JSON-валидация, PII, guard, диаграммы, озвучка.")
+if "doc" in want:
+    f2 = Flow(); branch_doc(f2); f2.notes(NOTE2); ids["doc"] = f2.post("ВИТРИНА-2 ДОКУМЕНТ (astra25)", "Файл → извлечение (PDFPlumber/Docling) → split → budget → parser → PDF-отчёт → HITL → Notify.")
+if "audio" in want:
+    f3 = Flow(); branch_audio(f3); f3.notes(NOTE3); ids["audio"] = f3.post("ВИТРИНА-3 АУДИО (astra25)", "wav/mp3 → STT Whisper → CIB NoThink LLM.")
+if "web" in want:
+    f4 = Flow(); branch_web(f4); f4.notes(NOTE4); ids["web"] = f4.post("ВИТРИНА-4 ВЕБ (astra25)", "MCP search/fetch + CIB vLLM + VeriAgent Grounding Guard.")
+if "mobile" in want:
+    f5 = Flow(); branch_mobile(f5); f5.notes(NOTE5); ids["mobile"] = f5.post("ВИТРИНА-5 MOBILE+EPA (astra25)", "Контракты: frontend tools (клиент с tools) и EPA REST (демо-URL) — ожидаемые ошибки.")
+if "agent" in want:
+    f6 = Flow(); branch_agent(f6); f6.notes(NOTE6); ids["agent"] = f6.post("ВИТРИНА-6 AGENT (astra25)", "Agent + Tyk модель + тулза SearXNG под VeriAgent Tool Guard.")
 print(json.dumps(ids))
