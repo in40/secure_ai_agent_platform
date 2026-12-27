@@ -228,39 +228,61 @@ def branch_doc(f):
     E("notify", "message", "co", "input_value")
 
 
-def branch_interactive(f):
+def branch_audio(f):
     N, E = f.node, f.edge
     N("ci", "ChatInput", {"input_value": "аудио-запрос (прикрепите wav/mp3)"}, 0, 0)
-    # ветка аудио — активная
     N("stt", "STTWhisper", None, 1, 0)
     N("nothink", "ext:cib:CIBNoThinkLLMComponent@extra", None, 2, 0)
     N("co1", "ChatOutput", None, 3, 0)
     E("ci", "message", "stt", "audio_input")
     E("stt", "text", "nothink", "input_value")
     E("nothink", "text_output", "co1", "input_value")
-    # ветка веб — спящая
-    N("mcp_s", "ext:cib:MCPInternetSearch@extra", None, 1, 2)
-    N("mcp_f", "ext:cib:MCPFetchURL@extra", None, 2, 2)
-    N("cib1", "ext:cib:CIBCustomvLLMModelComponent@extra", None, 3, 2)
-    N("ground", "VeriAgentGroundingGuard", {"use_judge": False, "use_overlap": True}, 4, 2)
-    N("co2", "ChatOutput", None, 5, 2)
+
+
+def branch_web(f):
+    N, E = f.node, f.edge
+    N("ci", "ChatInput", {"input_value": "найди новости про ИИ в РФ"}, 0, 0)
+    N("mcp_s", "ext:cib:MCPInternetSearch@extra", None, 1, 0)
+    N("mcp_f", "ext:cib:MCPFetchURL@extra", None, 2, 0)
+    N("cib1", "ext:cib:CIBCustomvLLMModelComponent@extra", None, 3, 0)
+    N("ground", "VeriAgentGroundingGuard", {"use_judge": False, "use_overlap": True}, 4, 0)
+    N("co1", "ChatOutput", None, 5, 0)
+    E("ci", "message", "mcp_s", "query")
+    E("ci", "message", "mcp_f", "url")
+    E("ci", "message", "cib1", "input_value")
+    E("ci", "message", "ground", "context")
     E("cib1", "text_output", "ground", "answer")
-    E("ground", "grounded_answer", "co2", "input_value")
-    # ветка agent — спящая
-    N("calc", "SearXNGTool", None, 1, 4)
-    N("tguard", "VeriAgentToolGuard", {"use_scan": True}, 2, 4)
-    N("agent", "Agent", None, 3, 4)
-    N("co3", "ChatOutput", None, 4, 4)
+    E("ground", "grounded_answer", "co1", "input_value")
+
+
+def branch_agent(f):
+    N, E = f.node, f.edge
+    N("ci", "ChatInput", {"input_value": "посчитай 2+2"}, 0, 0)
+    N("tyk_m", "TykVLLMModel", None, 1, 0)
+    # у TykVLLM выходы group_outputs — handle рендерится только для selected_output
+    next(n for n in f.node_list if n["id"] == f.nodes["tyk_m"][0])["data"]["selected_output"] = "model_output"
+    N("calc", "SearXNGTool", None, 1, 1)
+    N("tguard", "VeriAgentToolGuard", {"use_scan": True}, 2, 1)
+    N("agent", "Agent", None, 3, 0)
+    N("co1", "ChatOutput", None, 4, 0)
+    E("ci", "message", "agent", "input_value")
+    E("tyk_m", "model_output", "agent", "model")
     E("calc", "result_tool", "tguard", "inner_tool")
     E("tguard", "tool", "agent", "tools")
-    E("agent", "response", "co3", "input_value")
-    # ветка mobile/EPA — спящая
-    N("ftl", "FrontendToolsLLM", None, 1, 6)
-    N("co4", "ChatOutput", None, 2, 6)
-    N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": "GET"}, 1, 7)
-    N("co5", "ChatOutput", None, 2, 7)
-    E("ftl", "text_output", "co4", "input_value")
-    E("epa", "response", "co5", "input_value")
+    E("agent", "response", "co1", "input_value")
+
+
+def branch_mobile(f):
+    N, E = f.node, f.edge
+    N("ci", "ChatInput", {"input_value": "фронтенд-тулза / ping EPA"}, 0, 0)
+    N("ftl", "FrontendToolsLLM", None, 1, 0)
+    N("co1", "ChatOutput", None, 2, 0)
+    N("epa", "EpaRestCall", {"url": "https://epa.example.local/api/ping", "method": "GET"}, 1, 1)
+    N("co2", "ChatOutput", None, 2, 1)
+    E("ci", "message", "ftl", "input_value")
+    E("ftl", "text_output", "co1", "input_value")
+    E("ci", "message", "epa", "url")
+    E("epa", "response", "co2", "input_value")
 
 
 NOTE1 = [[-560, -260, 700, 560,
@@ -273,16 +295,31 @@ NOTE2 = [[-560, -200, 700, 560,
 "Конвейер: Request Router (есть вложение?) → Uploaded File → Document Extraction Router (PDF→PDFPlumber, прочее→Docling Remote, нужен docling-serve:5001) → Document Page Splitter → Context Budget Guard (окно модели, env через model_base) → Parser → Report Render (PDF-отчёт) → **HITL Approve**: открыть `/approvals/` (ключ `HITL__KEY`), одобрить — flow продолжится → Notify (env `NOTIFY__SMTP_*`) → Chat Output.\n\n"
 "Read Document — отдельное демо save/load workspace (вход `exported` скрыт в read-режиме, поэтому не подключён). Без docling-serve/SMTP ветка падает на первом внешнем узле с понятной ошибкой."]]
 
-NOTE3 = [[-560, -200, 720, 640,
-"## ВИТРИНА-3: АУДИО + ИНТЕРАКТИВНЫЕ ДЕМО\n**Аудио (активная ветка):** прикрепить wav/mp3 → STT Whisper (standalone-контейнер) → CIB NoThink LLM → ответ.\n\n"
-"Остальные ветки намеренно НЕ подключены к ChatInput (иначе падали бы на каждом сообщении). Чтобы показать — соедините ChatInput.message с первым узлом ветки:\n"
-"• **Веб/RAG:** → MCP Internet Search (Query) + MCP Fetch URL (URL) + CIB Custom vLLM (Input) + Grounding Guard (Context). Нужны env `MCP__API_BASE` + EPA. Grounding проверит overlap ответа с контекстом.\n"
-"• **Agent:** → Agent (Input) + отдельно TYK vLLM (Model Output) → Agent (Language Model). Тулза Calculator уже обёрнута VeriAgent Tool Guard (Ed25519, env `VERIAGENT_SIGNING_KEY`). Пример: «посчитай 2+2».\n"
-"• **Mobile:** → Frontend Tools LLM (Input) — рассчитан на клиент с tools; в Playground вернёт ошибку контракта (ожидаемо).\n"
-"• **EPA REST:** → EPA REST Call (Url) — демо-URL, ожидаем понятную ошибку сети."]]
+NOTE3 = [[-560, -200, 700, 420,
+"## ВИТРИНА-3: АУДИО\nВ Playground прикрепить **wav/mp3** (скрепка) и отправить — либо run-API с upload.\n\n"
+"Конвейер: ChatInput → STT Whisper (standalone-контейнер `stt`) → CIB NoThink LLM (Tyk, env VLLM__*) → текстовый ответ.\n\n"
+"Без прикреплённого аудио STT вернёт человекочитаемую ошибку «Аудиофайл не найден» — это error-контракт."]]
+
+NOTE4 = [[-560, -200, 700, 460,
+"## ВИТРИНА-4: ВЕБ/RAG\nТекстовое сообщение, напр. «найди новости про ИИ в РФ».\n\n"
+"Конвейер: ChatInput → MCP Internet Search (Query) + MCP Fetch URL (URL) + CIB Custom vLLM (Input) → VeriAgent Grounding Guard (answer+context, overlap-проверка) → grounded_answer.\n\n"
+"Нужны env `MCP__API_BASE` + EPA. Без них — понятная ошибка «MCP_API_BASE не задан» (error-контракт)."]]
+
+NOTE6 = [[-560, -200, 700, 460,
+"## ВИТРИНА-6: AGENT\nСообщение, напр. «посчитай 2+2».\n\n"
+"Конвейер: ChatInput → Agent (Input); модель — TYK vLLM (Model Output → Language Model); тулза SearXNG под VeriAgent Tool Guard (подпись Ed25519, env `VERIAGENT_SIGNING_KEY`) → Agent (Tools) → response → Chat Output.\n\n"
+"Без `VERIAGENT_SIGNING_KEY` Tool Guard вернёт понятную ошибку."]]
+
+NOTE5 = [[-560, -200, 700, 460,
+"## ВИТРИНА-5: MOBILE + EPA\nДемо клиентских контрактов — обе ветки выполняются на каждое сообщение.\n\n"
+"**Frontend Tools LLM:** рассчитан на клиент, который объявляет tools в запросе (mobile-сценарии). В Playground tools нет → узел возвращает **ожидаемую ошибку контракта** — это и есть демонстрация.\n\n"
+"**EPA REST Call:** GET на демо-URL `epa.example.local` (не существует) → **ожидаемая понятная сетевая ошибка**. С реальным EPA-эндпоинтом (env EPA__*) вернёт тело ответа."]]
 
 ids = {}
 f1 = Flow(); branch_text(f1); f1.notes(NOTE1); ids["text"] = f1.post("ВИТРИНА-1 ТЕКСТ (astra25)", "LLM → чарт/mermaid/drawio/TTS: Tyk vLLM, JSON-валидация, PII, guard, диаграммы, озвучка.")
 f2 = Flow(); branch_doc(f2); f2.notes(NOTE2); ids["doc"] = f2.post("ВИТРИНА-2 ДОКУМЕНТ (astra25)", "Файл → извлечение (PDFPlumber/Docling) → split → budget → parser → PDF-отчёт → HITL → Notify.")
-f3 = Flow(); branch_interactive(f3); f3.notes(NOTE3); ids["audio"] = f3.post("ВИТРИНА-3 АУДИО+ИНТЕРАКТИВ (astra25)", "STT→NoThink активна; веб/agent/mobile — спящие ветки, подключение перемычкой по заметке.")
+f3 = Flow(); branch_audio(f3); f3.notes(NOTE3); ids["audio"] = f3.post("ВИТРИНА-3 АУДИО (astra25)", "wav/mp3 → STT Whisper → CIB NoThink LLM.")
+f4 = Flow(); branch_web(f4); f4.notes(NOTE4); ids["web"] = f4.post("ВИТРИНА-4 ВЕБ (astra25)", "MCP search/fetch + CIB vLLM + VeriAgent Grounding Guard.")
+f5 = Flow(); branch_mobile(f5); f5.notes(NOTE5); ids["mobile"] = f5.post("ВИТРИНА-5 MOBILE+EPA (astra25)", "Контракты: frontend tools (клиент с tools) и EPA REST (демо-URL) — ожидаемые ошибки.")
+f6 = Flow(); branch_agent(f6); f6.notes(NOTE6); ids["agent"] = f6.post("ВИТРИНА-6 AGENT (astra25)", "Agent + Tyk модель + тулза SearXNG под VeriAgent Tool Guard.")
 print(json.dumps(ids))
