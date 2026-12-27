@@ -14,6 +14,12 @@ RUN mkdir -p /app/tts-voices && cd /app/tts-voices \
     && curl -sL -o ru_RU-dmitri-medium.onnx.json $B/ru_RU-dmitri-medium.onnx.json \
     && test -s ru_RU-dmitri-medium.onnx
 
+# ИБ: docker CLI 27.5.1 (Go 1.22, CVE-2025-68121) -> 29.1.0 (Go пропатчен, 0 Critical у trivy)
+RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-29.1.0.tgz -o /tmp/d.tgz \
+    && tar xzf /tmp/d.tgz -C /tmp docker/docker \
+    && mv /tmp/docker/docker /usr/local/bin/docker && chmod 755 /usr/local/bin/docker \
+    && rm -rf /tmp/d.tgz /tmp/docker
+
 # компоненты и роутеры (перезапись существующих — идемпотентно)
 COPY custom_components/ /app/custom_components/
 COPY components/CIB/ /app/custom_components/cib/
