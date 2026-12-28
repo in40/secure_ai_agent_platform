@@ -1,0 +1,8 @@
+# lfx-base-exec 0.3 = 0.2 + ИБ-фиксы (остаток: orjson — фикса нет; pypdf HIGH — фикс только в 7.x, а lfx пинит <7)
+FROM astra-exec:0.2
+USER root
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python \
+    "pypdf>=6.21.4,<7" "setuptools>=84" "transformers>=5.25.0" \
+    && /app/.venv/bin/python -c "import lfx, docling, pypdf, transformers; print('imports ok', pypdf.__version__, transformers.__version__)"
+RUN rm -rf /app/data/.cache/uv /root/.cache/uv && find /app/.venv/lib/python3.13/site-packages -maxdepth 2 -name sboms -type d -exec rm -rf {} + && find /app/.venv/lib/python3.13/site-packages -name "bom.cdx.json" -delete
+USER user
