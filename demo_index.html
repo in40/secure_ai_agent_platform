@@ -78,7 +78,7 @@ details.cfg summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom
 </main>
 
 <script>
-const FLOW_DEFAULT = "0f9bcdae-1f32-43e5-bd95-f0157cf51f6f";
+const FLOW_DEFAULT = "17dd1ef8-49bd-4d62-9b3a-d796364af9a5";
 const $ = id => document.getElementById(id);
 const cfg = {k: localStorage.getItem('demo_key')||'', f: localStorage.getItem('demo_flow')||FLOW_DEFAULT, h: localStorage.getItem('demo_hitl')||''};
 $('apikey').value = cfg.k; $('flowid').value = cfg.f; $('hitlkey').value = cfg.h;
@@ -106,7 +106,14 @@ fillSample();
 
 function fileUrl(name){
   if (name.startsWith('http')) return name;
-  return `/api/v1/files/images/${encodeURIComponent(cfg.f)}/${encodeURIComponent(name.replace(cfg.f+'/',''))}`;
+  const m = name.match(/^([0-9a-f-]{36})\/(.+)$/i);
+  if (m) return `/api/v1/files/images/${m[1]}/${encodeURIComponent(m[2])}`;
+  return `/api/v1/files/images/${encodeURIComponent(cfg.f)}/${encodeURIComponent(name)}`;
+}
+async function blobUrl(u){
+  const r = await fetch(u, {headers: {'x-api-key': cfg.k}});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return URL.createObjectURL(await r.blob());
 }
 function kindOf(n){ const e=n.split('.').pop().toLowerCase();
   return {png:'img',jpg:'img',jpeg:'img',wav:'audio',mp3:'audio',ogg:'audio'}[e] || 'file'; }
@@ -115,10 +122,13 @@ function renderStep(msg){
   const d = (msg && msg.data) || {};
   let text = d.text || '';
   const files = (d.files || []).map(f => typeof f === 'string' ? f : (f.file_name || f.name || f.file_url || '')).filter(Boolean);
-  let label = 'этап', body = text;
-  const i = text.indexOf('|');
-  if (i > -1 && i < 40){ label = text.slice(0,i); body = text.slice(i+1); }
-  if (label === 'этап' || label === 'ЭТАП'){
+  let label = (d.sender_name && d.sender_name !== 'AI') ? d.sender_name : '';
+  let body = text;
+  if (!label){
+    const i = text.indexOf('|');
+    if (i > -1 && i < 40){ label = text.slice(0,i); body = text.slice(i+1); }
+  }
+  if (!label || label === 'этап' || label === 'ЭТАП'){
     const t = text.trimStart();
     label = t.startsWith('График') ? 'ГРАФИК ЗАДАЧ' : t.startsWith('Файл draw.io') ? 'СХЕМА DRAW.IO'
       : t.startsWith('Аудио') ? 'ОЗВУЧКА ИТОГА' : t.startsWith('Отчёт') ? 'СЛУЖЕБНАЯ ЗАПИСКА'
@@ -133,14 +143,25 @@ function renderStep(msg){
   const err = msg.error === true || /ожидаемо|ошибка|не найден|не согласов|таймаут/i.test(body.slice(0,200));
   const div = document.createElement('div');
   div.className = 'step ' + (err ? 'warn' : 'ok');
+  div.dataset.files = JSON.stringify(files);
   let html = `<h3>${esc(label)}</h3><pre>${esc(body)}</pre>`;
   for (const f of files){
-    const u = fileUrl(f), k = kindOf(f);
-    if (k === 'img') html += `<img src="${u}" loading="lazy">`;
-    else if (k === 'audio') html += `<audio controls src="${u}"></audio>`;
-    else html += `<a class="dl" href="${u}" download>⬇ ${esc(f.split('/').pop())}</a>`;
+    const k = kindOf(f);
+    if (k === 'img') html += `<img data-fu="${fileUrl(f)}" loading="lazy">`;
+    else if (k === 'audio') html += `<audio controls data-fu="${fileUrl(f)}"></audio>`;
+    else html += `<a class="dl" data-fu="${fileUrl(f)}" download>⬇ ${esc(f.split('/').pop())}</a>`;
   }
   div.innerHTML = html;
+  div.querySelectorAll('[data-fu]').forEach(async el => {
+    try {
+      const u = await blobUrl(el.dataset.fu);
+      if (el.tagName === 'A') el.href = u; else el.src = u;
+    } catch(e){
+      const s = document.createElement('span'); s.className = 'hint';
+      s.textContent = 'файл не загрузился: ' + e.message;
+      el.replaceWith(s);
+    }
+  });
   return div;
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
