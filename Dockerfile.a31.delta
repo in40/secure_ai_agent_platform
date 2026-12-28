@@ -1,0 +1,6 @@
+# astra31 = astra30 + актуальная страница /demo (blob-загрузка файлов, метки sender_name)
+FROM aso9864/langflow-v2@sha256:d69292d7cba4acf8f3896998c037b8b439b8f0ef1905cac497b238e5fb14a01b
+USER root
+COPY demo/index.html /app/demo/index.html
+RUN chown -R 1000:0 /app/demo
+USER user
