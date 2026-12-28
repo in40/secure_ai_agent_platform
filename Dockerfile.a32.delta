@@ -1,0 +1,7 @@
+# astra32 = astra31 + страница /demo: фидбек кнопки «Согласовать», текст запроса (message),
+# очистка панели; HITL в flow поднят до 900 с (на стороне данных)
+FROM aso9864/langflow-v2@sha256:4e2416fe739094c722411975a53510be2bcebfe1773d3f81e9991e1f4c4d6ac9
+USER root
+COPY demo/index.html /app/demo/index.html
+RUN chown -R 1000:0 /app/demo
+USER user

@@ -78,7 +78,7 @@ details.cfg summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom
 </main>
 
 <script>
-const FLOW_DEFAULT = "17dd1ef8-49bd-4d62-9b3a-d796364af9a5";
+const FLOW_DEFAULT = "f9ef9668-4e70-4d4d-a171-684ef77020d1";
 const $ = id => document.getElementById(id);
 const cfg = {k: localStorage.getItem('demo_key')||'', f: localStorage.getItem('demo_flow')||FLOW_DEFAULT, h: localStorage.getItem('demo_hitl')||''};
 $('apikey').value = cfg.k; $('flowid').value = cfg.f; $('hitlkey').value = cfg.h;
@@ -201,10 +201,15 @@ async function uploadAudio(inp){
   inp.value = '';
 }
 
+let apprDone = false;
 async function decide(id, dec){
-  await fetch(`/approvals/api/${id}/decision?key=`+encodeURIComponent(cfg.h), {method:'POST',
+  apprDone = true;
+  const r = await fetch(`/approvals/api/${id}/decision?key=`+encodeURIComponent(cfg.h), {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({decision:dec, by:'demo-page'})});
-  pollApprovals();
+  if (!r.ok) { $('apprlist').innerHTML = `<span class="hint">не удалось согласовать: HTTP ${r.status} (проверьте ключ HITL в настройках)</span>`; return; }
+  $('apprlist').innerHTML = dec === 'approved'
+    ? '<span style="color:var(--ok)">✓ Согласовано — flow завершается, карточки появятся ниже…</span>'
+    : '<span style="color:var(--warn)">✗ Отклонено</span>';
 }
 async function pollApprovals(){
   if (!cfg.h) { $('hitlnote').style.display='block'; $('apprlist').innerHTML = '<span class="hint">для кнопки согласования введите ключ HITL в настройках; либо откройте <a href="/approvals/" target="_blank">/approvals/</a></span>'; return; }
@@ -212,11 +217,10 @@ async function pollApprovals(){
     const r = await fetch('/approvals/api/list?key='+encodeURIComponent(cfg.h));
     if (!r.ok) throw new Error('HTTP '+r.status);
     const pend = (await r.json()).filter(x => x.status === 'pending');
-    if (pend.length){
-      $('hitlnote').style.display='block';
-      $('apprlist').innerHTML = pend.map(x =>
-        `<div style="margin:6px 0">${esc((x.question||'').slice(0,120))} <button class="sec" onclick="decide('${x.id}','approved')">✓ Согласовать</button> <button class="sec" onclick="decide('${x.id}','denied')">✗</button></div>`).join('');
-    }
+    if (!pend.length){ if (apprDone){ $('hitlnote').style.display = 'none'; apprDone = false; } return; }
+    $('hitlnote').style.display='block';
+    $('apprlist').innerHTML = pend.map(x =>
+      `<div style="margin:6px 0">${esc((x.message||x.question||'').slice(0,120))} <button class="sec" onclick="decide('${x.id}','approved')">✓ Согласовать</button> <button class="sec" onclick="decide('${x.id}','denied')">✗</button></div>`).join('');
   }catch(e){ /* ключ не подошёл — молча ждём */ }
 }
 
