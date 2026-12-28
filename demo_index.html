@@ -71,14 +71,14 @@ details.cfg summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom
     <span id="status"></span>
   </div>
   <div class="hint">Загруженный аудиофайл подставляется в текст как «АУДИО:&lt;имя&gt;» и будет расшифрован внутри flow (Whisper).</div>
-  <div class="hitlnote" id="hitlnote">⏳ Flow ожидает ручного согласования служебки. Откройте <a id="apprlink" href="/approvals/" target="_blank">страницу согласований</a> и нажмите «approved» — после этого запуск завершится.</div>
+  <div class="hitlnote" id="hitlnote">⏳ Flow ожидает ручного согласования:<div id="apprlist"></div></div>
 </div>
 
 <div id="tl"></div>
 </main>
 
 <script>
-const FLOW_DEFAULT = "7df9f7c8-b0fc-4c63-ad19-1514c64a3b64";
+const FLOW_DEFAULT = "0f9bcdae-1f32-43e5-bd95-f0157cf51f6f";
 const $ = id => document.getElementById(id);
 const cfg = {k: localStorage.getItem('demo_key')||'', f: localStorage.getItem('demo_flow')||FLOW_DEFAULT, h: localStorage.getItem('demo_hitl')||''};
 $('apikey').value = cfg.k; $('flowid').value = cfg.f; $('hitlkey').value = cfg.h;
@@ -118,6 +118,18 @@ function renderStep(msg){
   let label = 'этап', body = text;
   const i = text.indexOf('|');
   if (i > -1 && i < 40){ label = text.slice(0,i); body = text.slice(i+1); }
+  if (label === 'этап' || label === 'ЭТАП'){
+    const t = text.trimStart();
+    label = t.startsWith('График') ? 'ГРАФИК ЗАДАЧ' : t.startsWith('Файл draw.io') ? 'СХЕМА DRAW.IO'
+      : t.startsWith('Аудио') ? 'ОЗВУЧКА ИТОГА' : t.startsWith('Отчёт') ? 'СЛУЖЕБНАЯ ЗАПИСКА'
+      : t.startsWith('Согласовано') || t.startsWith('Согласование') || t.startsWith('Отклонено') ? 'СОГЛАСОВАНИЕ'
+      : t.startsWith('Ошибка отправки') ? 'РАССЫЛКА'
+      : t.includes('"verdict"') ? 'ЗАЩИТА ОТ ИНЪЕКЦИЙ'
+      : /ПАСПОРТ|ТЕЛЕФОН|EMAIL|CARD/.test(t.slice(0,200)) ? 'PII-ЗАМЕТКИ'
+      : t.startsWith('{') && t.includes('"participants"') ? 'JSON ПРОТОКОЛА (валидирован)'
+      : 'ВХОД (текст/STT)';
+    body = text;
+  }
   const err = msg.error === true || /ожидаемо|ошибка|не найден|не согласов|таймаут/i.test(body.slice(0,200));
   const div = document.createElement('div');
   div.className = 'step ' + (err ? 'warn' : 'ok');
@@ -168,39 +180,55 @@ async function uploadAudio(inp){
   inp.value = '';
 }
 
+async function decide(id, dec){
+  await fetch(`/approvals/api/${id}/decision?key=`+encodeURIComponent(cfg.h), {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({decision:dec, by:'demo-page'})});
+  pollApprovals();
+}
+async function pollApprovals(){
+  if (!cfg.h) { $('hitlnote').style.display='block'; $('apprlist').innerHTML = '<span class="hint">для кнопки согласования введите ключ HITL в настройках; либо откройте <a href="/approvals/" target="_blank">/approvals/</a></span>'; return; }
+  try{
+    const r = await fetch('/approvals/api/list?key='+encodeURIComponent(cfg.h));
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const pend = (await r.json()).filter(x => x.status === 'pending');
+    if (pend.length){
+      $('hitlnote').style.display='block';
+      $('apprlist').innerHTML = pend.map(x =>
+        `<div style="margin:6px 0">${esc((x.question||'').slice(0,120))} <button class="sec" onclick="decide('${x.id}','approved')">✓ Согласовать</button> <button class="sec" onclick="decide('${x.id}','denied')">✗</button></div>`).join('');
+    }
+  }catch(e){ /* ключ не подошёл — молча ждём */ }
+}
+
 async function run(){
   cfg.k = $('apikey').value.trim(); cfg.f = $('flowid').value.trim(); cfg.h = $('hitlkey').value.trim();
   if (!cfg.k || !cfg.f){ setStatus('нужны API-ключ и ID flow (настройки сверху)'); return; }
   $('tl').innerHTML = ''; seen = new Set(); $('hitlnote').style.display = 'none';
-  $('apprlink').href = '/approvals/' + (cfg.h ? '?key='+encodeURIComponent(cfg.h) : '');
   $('run').disabled = true;
   const t0 = Date.now();
   setStatus('<span class="spin"></span>выполняется…');
-  const timer = setInterval(()=>setStatus(`<span class="spin"></span>выполняется ${Math.round((Date.now()-t0)/1000)} с…`), 1000);
+  const timer = setInterval(()=>setStatus(`<span class="spin"></span>выполняется ${Math.round((Date.now()-t0)/1000)} с… (если ждёт согласования — панель ниже)`), 1000);
+  const ap = setInterval(pollApprovals, 4000);
   try{
     const r = await fetch(`/api/v1/run/${encodeURIComponent(cfg.f)}`, {
       method:'POST',
-      headers:{'Content-Type':'application/json','x-api-key':cfg.k,'accept':'text/event-stream'},
-      body: JSON.stringify({input_value: $('notes').value, session_id:'demo-'+Date.now(), stream:true})
+      headers:{'Content-Type':'application/json','x-api-key':cfg.k},
+      body: JSON.stringify({input_value: $('notes').value, session_id:'demo-'+Date.now(), stream:false})
     });
     if (!r.ok) throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,200));
-    const rd = r.body.getReader(); const dec = new TextDecoder(); let buf='';
-    for(;;){
-      const {done,value} = await rd.read(); if (done) break;
-      buf += dec.decode(value,{stream:true});
-      let p;
-      while((p = buf.indexOf('\n\n')) >= 0){
-        const chunk = buf.slice(0,p); buf = buf.slice(p+2);
-        for (const line of chunk.split('\n')){
-          if (!line.startsWith('data:')) continue;
-          try{ const j = JSON.parse(line.slice(5)); const ms=[]; collectMsgs(j,ms); paint(ms); }catch(e){}
-        }
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch(e){
+      // fallback: SSE-формат (строки data: …)
+      for (const line of txt.split('\n')){
+        if (!line.startsWith('data:')) continue;
+        try{ const ms=[]; collectMsgs(JSON.parse(line.slice(5)), ms); paint(ms); }catch(e2){}
       }
     }
+    if (j){ const ms=[]; collectMsgs(j, ms); paint(ms); }
     setStatus(`готово за ${((Date.now()-t0)/1000).toFixed(0)} с`);
   }catch(e){
     setStatus('ошибка: '+esc(e.message));
-  }finally{ clearInterval(timer); $('run').disabled = false; }
+  }finally{ clearInterval(timer); clearInterval(ap); $('run').disabled = false; }
 }
 </script>
 </body>
