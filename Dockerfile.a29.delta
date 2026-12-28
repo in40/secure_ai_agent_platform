@@ -1,0 +1,15 @@
+# astra29 = a28 + ИБ: убрать docker CLI (Go-критикал), transformers-бамп, зачистка embedded-SBOM/кэшей
+FROM aso9864/langflow-v2:1.0.29-astra28
+USER root
+
+# docker CLI в образе не используется (сборки: standalone-сервис на хосте / remote — экспортёр)
+RUN rm -f /usr/local/bin/docker
+
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "transformers>=5.25.0" \
+    && /app/.venv/bin/python -c "import transformers, lfx, langflow, docling; print('imports ok', transformers.__version__)"
+
+# зачистка: uv-кэш и embedded-SBOM (источник «призрачных» пакетов в сканерах)
+RUN rm -rf /app/data/.cache/uv /root/.cache/uv \
+    && find /app/.venv/lib/python3.13/site-packages -maxdepth 2 -name sboms -type d -exec rm -rf {} + \
+    && find /app/.venv/lib/python3.13/site-packages -name "bom.cdx.json" -delete
+USER user
