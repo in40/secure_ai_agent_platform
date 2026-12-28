@@ -1,0 +1,11 @@
+# astra30 = astra29 (2762fe9c) + возврат ИБ-правок из 79459db:
+# удалить docker CLI, transformers>=5.25, зачистить bom.cdx.json/sboms
+FROM aso9864/langflow-v2@sha256:2762fe9cab1a9aa2e48c824f5a7e8598560141c90656706b4f5ec77d4cc7cdad
+USER root
+RUN rm -f /usr/local/bin/docker
+RUN /app/.venv/bin/uv pip install --python /app/.venv/bin/python "transformers>=5.25.0" \
+    && /app/.venv/bin/python -c "import transformers, lfx, langflow, docling; print('imports ok', transformers.__version__)"
+RUN rm -rf /app/data/.cache/uv /root/.cache/uv \
+    && find /app/.venv/lib/python3.13/site-packages -maxdepth 2 -name sboms -type d -exec rm -rf {} + \
+    && find /app/.venv/lib/python3.13/site-packages -name "bom.cdx.json" -delete
+USER user
