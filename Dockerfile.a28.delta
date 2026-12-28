@@ -1,0 +1,15 @@
+# astra28 = a27 + сценарий A: MeetingIngest/JsonExtract/DataToText,
+# group_outputs у VeriAgentInputGuard/PiiRedact (UI режет связи без них),
+# /demo-роутер + статичная страница.
+FROM aso9864/langflow-v2:1.0.29-astra27
+USER root
+
+COPY custom_components/ /app/custom_components/
+COPY components/CIB/ /app/custom_components/cib/
+RUN rm -rf /app/custom_components/_vllm_tyk_lib /app/custom_components/__pycache__ /app/custom_components/cib/__pycache__
+
+COPY demo_router.py /app/demo_router.py
+COPY patched_main.py /app/.venv/lib/python3.13/site-packages/langflow/main.py
+COPY demo/index.html /app/demo/index.html
+
+RUN chown -R 1000:0 /app
