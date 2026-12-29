@@ -1,0 +1,11 @@
+# astra34 = astra33 + устранение ошибок конфигурации и бинарных «секретов» из отчёта BCA:
+# HEALTHCHECK (DS026), удаление lfx-шаблонов GitHub Actions (ID002/ID003 x6),
+# удаление остатков spike и __pycache__ (совпадения контент-правил в .pyc)
+FROM aso9864/langflow-v2:1.0.29-astra33
+USER root
+RUN rm -rf /opt/lfx_builder/spike \
+    && rm -rf /app/.venv/lib/python3.13/site-packages/lfx/templates/github-actions \
+    && find /app/.venv/lib/python3.13/site-packages -name __pycache__ -type d -prune -exec rm -rf {} +
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:7860/health || exit 1
+USER user
