@@ -6,17 +6,22 @@
 Env:
   EXPORTER_ENABLED=true          — включить модуль (иначе 503)
   SFERA__URL=https://.../api/v1/projects/<uuid>/run   — полный URL запуска exportFlow
-  SFERA__TOKEN=<bearer>          — токен Sfera (только из окружения, в UI/логи не попадает)
+  SFERA__LOGIN_URL=https://api.sfera.inno.local/api/auth/login  — логин ТУЗ для access_token
+  SFERA__USERNAME / SFERA__PASSWORD — креды сервисного аккаунта ТУЗ (только env/Secret)
+  SFERA__TOKEN=<bearer>          — DEPRECATED fallback: статический Bearer, если login не настроен
   EXPORTER_IMAGE_REPO=registry/.../langflow-agents   — префикс ожидаемого образа в ответе
   EXPORTER_MAX_PAYLOAD_BYTES=65536
 """
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import hashlib
 import json
 import os
 import re
+import time
 import uuid as uuidlib
 from typing import AsyncIterator
 
@@ -31,9 +36,13 @@ from langflow.services.database.models.flow.model import Flow
 EXPORTER_ENABLED = os.environ.get("EXPORTER_ENABLED", "false").lower() in ("1", "true", "yes")
 SFERA_URL = os.environ.get("SFERA__URL", "")
 SFERA_TOKEN = os.environ.get("SFERA__TOKEN", "")
-IMAGE_REPO = os.environ.get("EXPORTER_IMAGE_REPO", "registry.local/langflow-agents").rstrip("/")
+SFERA_LOGIN_URL = os.environ.get("SFERA__LOGIN_URL", "")
+SFERA_USERNAME = os.environ.get("SFERA__USERNAME", "")
+SFERA_PASSWORD = os.environ.get("SFERA__PASSWORD", "")
+EXPORTER_IMAGE_REPO = os.environ.get("EXPORTER_IMAGE_REPO", "registry.local/langflow-agents").rstrip("/")
 MAX_PAYLOAD = int(os.environ.get("EXPORTER_MAX_PAYLOAD_BYTES", "65536"))
 SFERA_TIMEOUT = float(os.environ.get("EXPORTER_SFERA_TIMEOUT", "15"))
+SFERA_TOKEN_DEFAULT_TTL = float(os.environ.get("EXPORTER_SFERA_TOKEN_TTL", "600"))
 
 AGENT_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])$")
 TAG_RE = re.compile(r"^(?:v?\d+\.\d+(?:\.\d+)?(?:[-.][\w.]+)?|sha-[0-9a-f]{12})$")
@@ -210,19 +219,120 @@ _SCHEDULE_MAP = {
 }
 
 
+class _SferaAuth:
+    """Кэш Bearer-токена Sfera: login ТУЗ, refresh по истечении/401, lock против шторм-логина."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._token = ""
+        self._refresh = ""
+        self._exp = 0.0
+
+    @staticmethod
+    def login_configured() -> bool:
+        return bool(SFERA_LOGIN_URL and SFERA_USERNAME and SFERA_PASSWORD)
+
+    def configured(self) -> bool:
+        return self.login_configured() or bool(SFERA_TOKEN)
+
+    def invalidate(self) -> None:
+        self._token = ""
+        self._exp = 0.0
+
+    @staticmethod
+    def _jwt_exp(token: str) -> float:
+        try:
+            payload = token.split(".")[1]
+            payload += "=" * (-len(payload) % 4)
+            exp = json.loads(base64.urlsafe_b64decode(payload)).get("exp")
+            return float(exp) if exp else 0.0
+        except Exception:
+            return 0.0
+
+    def _store(self, token: str, refresh: str) -> None:
+        self._token = token
+        self._exp = self._jwt_exp(token) or (time.time() + SFERA_TOKEN_DEFAULT_TTL)
+        if refresh:
+            self._refresh = refresh
+
+    @staticmethod
+    def _parse_tokens(r: httpx.Response) -> tuple[str, str]:
+        try:
+            d = r.json()
+        except ValueError:
+            _err(502, "Sfera login: некорректный ответ авторизации")
+        if not isinstance(d, dict):
+            _err(502, "Sfera login: некорректный ответ авторизации")
+        src = d if "access_token" in d else (d.get("data") or d.get("result") or {})
+        token = str(src.get("access_token") or "")
+        refresh = str(src.get("refresh_token") or "")
+        if not token:
+            _err(502, "Sfera login: в ответе нет access_token")
+        return token, refresh
+
+    async def _try_refresh(self, client: httpx.AsyncClient) -> str:
+        url = SFERA_LOGIN_URL.replace("/login", "/refresh")
+        try:
+            r = await client.post(url, json={"refresh_token": self._refresh})
+        except (httpx.HTTPError, OSError):
+            return ""
+        if r.status_code != 200:
+            return ""
+        token, refresh = self._parse_tokens(r)
+        self._store(token, refresh)
+        return token
+
+    async def _login(self, client: httpx.AsyncClient) -> str:
+        try:
+            r = await client.post(
+                SFERA_LOGIN_URL,
+                json={"username": SFERA_USERNAME, "password": SFERA_PASSWORD},
+            )
+        except (httpx.HTTPError, OSError):
+            _err(502, "Sfera login: сервис авторизации недоступен")
+        if r.status_code != 200:
+            # тело ответа login не логируем: риск утечки токена/сообщений с кред-контекстом
+            _err(502, f"Sfera login: авторизация не удалась (HTTP {r.status_code})")
+        token, refresh = self._parse_tokens(r)
+        self._store(token, refresh)
+        return token
+
+    async def get_token(self, client: httpx.AsyncClient) -> str:
+        if not self.login_configured():
+            return SFERA_TOKEN  # deprecated static fallback
+        if self._token and time.time() < self._exp - 30:
+            return self._token
+        async with self._lock:
+            if self._token and time.time() < self._exp - 30:
+                return self._token
+            if self._refresh:
+                token = await self._try_refresh(client)
+                if token:
+                    return token
+            return await self._login(client)
+
+
+_auth = _SferaAuth()
+
+
 async def _sfera_run(params: dict[str, str], request_id: str) -> dict:
     body = {
         "parameter": [{"name": k, "value": v} for k, v in params.items()],
         "cronAlways": False,
         "didCodeChange": False,
     }
+    form = {"json": json.dumps(body, ensure_ascii=False)}
     try:
         async with httpx.AsyncClient(timeout=SFERA_TIMEOUT) as client:
-            r = await client.post(
-                SFERA_URL,
-                headers={"Authorization": f"Bearer {SFERA_TOKEN}"},
-                data={"json": json.dumps(body, ensure_ascii=False)},
-            )
+            headers = {"Authorization": f"Bearer {await _auth.get_token(client)}"}
+            r = await client.post(SFERA_URL, headers=headers, data=form)
+            if r.status_code == 401:
+                # токен протух/отозван: принудительный refresh/login и ровно один повтор
+                _auth.invalidate()
+                headers = {"Authorization": f"Bearer {await _auth.get_token(client)}"}
+                r = await client.post(SFERA_URL, headers=headers, data=form)
+                if r.status_code == 401:
+                    _err(502, "Sfera: авторизация не принята (401)", request_id)
     except (httpx.HTTPError, OSError):
         # сетевая ошибка/таймаут: автоматический повтор запрещён (риск двойной сборки)
         _err(502, "Sfera недоступна", request_id)
@@ -322,7 +432,7 @@ async def export_flow(
         "flow_id": str(flow.id),
         "flow_name": flow.name or "",
         "agent_name": agent_name,
-        "image": f"{IMAGE_REPO}/{agent_name}",
+        "image": f"{EXPORTER_IMAGE_REPO}/{agent_name}",
         "image_tag": image_tag,
         "components_count": len(components),
         "sfera_project_id": _sfera_project_id(),
@@ -334,8 +444,9 @@ async def export_flow(
     }
     if req.dry_run:
         return result
-    if not SFERA_URL or not SFERA_TOKEN:
-        _err(503, "Экспортёр не настроен: не заданы SFERA__URL/SFERA__TOKEN", request_id)
+    if not SFERA_URL or not _auth.configured():
+        _err(503, "Экспортёр не настроен: не заданы SFERA__URL и "
+                  "(SFERA__LOGIN_URL/SFERA__USERNAME/SFERA__PASSWORD или SFERA__TOKEN)", request_id)
 
     dto = await _sfera_run(params, request_id)
     schedule = str(dto.get("scheduleResult") or "")
