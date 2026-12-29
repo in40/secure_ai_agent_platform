@@ -1,0 +1,7 @@
+# astra33 = astra32 + экспортёр с Sfera login/refresh (ТУЗ) + CA-bundle
+FROM aso9864/langflow-v2:1.0.29-astra32
+USER root
+COPY exporter_router.py /app/exporter_router.py
+RUN /app/.venv/bin/python -c "import ast; ast.parse(open('/app/exporter_router.py').read()); print('syntax ok')" \
+    && chown 1000:1000 /app/exporter_router.py
+USER user

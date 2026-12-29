@@ -43,6 +43,11 @@ EXPORTER_IMAGE_REPO = os.environ.get("EXPORTER_IMAGE_REPO", "registry.local/lang
 MAX_PAYLOAD = int(os.environ.get("EXPORTER_MAX_PAYLOAD_BYTES", "65536"))
 SFERA_TIMEOUT = float(os.environ.get("EXPORTER_SFERA_TIMEOUT", "15"))
 SFERA_TOKEN_DEFAULT_TTL = float(os.environ.get("EXPORTER_SFERA_TOKEN_TTL", "600"))
+# внутренний CA Sfera: httpx по умолчанию берёт certifi и не видит системный bundle;
+# приоритет: SSL_CERT_FILE (chart) -> системный bundle -> certifi
+_SFERA_CA = os.environ.get("SSL_CERT_FILE") or (
+    "/etc/ssl/certs/ca-certificates.crt"
+    if os.path.exists("/etc/ssl/certs/ca-certificates.crt") else True)
 
 AGENT_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])$")
 TAG_RE = re.compile(r"^(?:v?\d+\.\d+(?:\.\d+)?(?:[-.][\w.]+)?|sha-[0-9a-f]{12})$")
@@ -323,7 +328,7 @@ async def _sfera_run(params: dict[str, str], request_id: str) -> dict:
     }
     form = {"json": json.dumps(body, ensure_ascii=False)}
     try:
-        async with httpx.AsyncClient(timeout=SFERA_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=SFERA_TIMEOUT, verify=_SFERA_CA) as client:
             headers = {"Authorization": f"Bearer {await _auth.get_token(client)}"}
             r = await client.post(SFERA_URL, headers=headers, data=form)
             if r.status_code == 401:
